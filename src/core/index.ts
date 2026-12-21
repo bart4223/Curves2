@@ -6,3 +6,6 @@ export * from "./view.ts";
 export * from "./sampler.ts";
 export * from "./manager.ts";
 export * from "./grid.ts";
+export * from "./files.ts";
+export * from "./samples.ts";
+export * from "./settings.ts";

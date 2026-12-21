@@ -37,20 +37,21 @@ Author: Bart4223
 - Browser checks with Playwright against the local file
 - Capabilities: `desktop`, `db`, `user`, `downloads`
 
-## Project layout (planned)
+## Project layout
 
 ```
 README.md
 ToDo.md
 package.json, tsconfig.json
-src/core/        params, definition, palette, curve, view, sampler, grid, manager (commands follow in Phase 4)
-src/ui.ts        panels, canvas, console
+src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings (commands follow in Phase 4)
+src/ui.ts        entry point
+src/ui/          stage, panels, storage, fileio, control, add, curveprops, managerprops, editor, help (console follows in Phase 4)
 src/page.html    page and styles
 test/*.test.ts   core tests
 dist/Curves.html built app
 wiki/            GIFs and wiki.md (Phase 6)
 build.mjs        esbuild: src/page.html + src/ui.ts -> dist/Curves.html
-tools/check_phase2.py  browser check (Phase 2)
+tools/check_phase3.py  browser check (panels, editor, files, saved layout)
 tools/make_gifs.py
 ```
 
@@ -79,3 +80,4 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-21 | Plan (Phase 0) |
 | 2026-12-21 | Core: definitions, curves, sampler, view, manager, 44 tests (Phase 1) |
 | 2026-12-21 | Graph window: layers, grid and axes, zoom, pan, dark mode, `dist/Curves.html` (Phase 2) |
+| 2026-12-21 | Panels, curve sets as JSON, editor with live check, samples, saved layout, 70 tests (Phase 3) |

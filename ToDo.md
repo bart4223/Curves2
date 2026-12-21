@@ -47,18 +47,19 @@ Owner: Bart4223. Status: `open`, `wip`, `done`. Every phase is delivered, tested
 - [x] Dark mode palette by `matchMedia`, redraw on change
 - [x] Grid toggle and alternate grid colour (every second grid line in a second colour)
 - [x] Grid maths in the core (`grid.ts`: 1-2-5 steps, ticks, number format) with tests
-- [x] `build.mjs` builds `dist/Curves.html` (esbuild, single file); `tools/check_phase2.py` checks it in Chromium (light and dark)
+- [x] `build.mjs` builds `dist/Curves.html` (esbuild, single file); checked in Chromium (light and dark)
 - [x] Temporary toolbar (+ Line / + Parabola / + Cubic, Remove, Scale presets, Reset view) so the window can be tried; Phase 3 replaces it with the real panels
 
-## Phase 3 – Curves, panels, files  (open)
+## Phase 3 – Curves, panels, files  (done, waiting for test)
 
-- [ ] Control panel: Add, Remove, curve combo, Props, Help
-- [ ] Add panel: family, name, formula, one slider per factor (negative allowed), live preview
-- [ ] Curve props panel: name, description, colour palette, line size, formula with current values, factor sliders (live)
-- [ ] Manager props panel: line size for all, grid, scale presets
-- [ ] Movable panels, positions saved
-- [ ] JSON curve sets: save and load (`Name.json`), several samples (lines, parabola with roots, cubic, family of parabolas)
-- [ ] JSON editor with hint per field, live check (errors block load and save, hints are notes), Sample click updates the open editor, collapsible text field
+- [x] Control panel: Add, Remove, curve combo, "…" (curve props), Props, Editor, Open…, Save, Samples, Help
+- [x] Add panel: family, name (placeholder shows the next default name), live formula, one slider per factor (negative allowed), dashed live preview on the stage
+- [x] Curve props panel: name, description, colour palette + `#rrggbb`, line size, formula in the curve colour, factor sliders (live), x areas as text
+- [x] Manager props panel: line size for all, grid, alternate grid colour, scale presets, reset view
+- [x] Movable panels (drag by the title, bring to front, kept inside the window); positions, open state and grid options saved per user (`db` + `user`, `localStorage` as fallback, load first, then save only on change)
+- [x] JSON curve sets: save as `Curves.json` (`downloads`, Save is hidden if unavailable), open (a file with errors opens the editor with the issues instead of being applied), 6 samples
+- [x] JSON editor: form rows and JSON text, hint per field (shown on focus), live check (errors block Apply and Save, notes inform), Sample click and Open update the open editor, follows the app while nothing was edited, Hide/Show text
+- [x] Tests: 70 (files, samples, settings, manager); `tools/check_phase3.py` checks the page in Chromium (light and dark, fake `db`/`user`/`downloads`, and without the runtime)
 
 ## Phase 4 – Console and app  (open)
 

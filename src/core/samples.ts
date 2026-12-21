@@ -1,0 +1,94 @@
+// Ready-made curve sets for the Samples list. They are plain data, checked by the tests.
+import type { AreaData, CurveData, CurveSetData } from "./files.ts";
+import { FORMAT, VERSION } from "./files.ts";
+
+export interface Sample {
+  id: string;
+  name: string;
+  description: string;
+  set: CurveSetData;
+}
+
+const ALL: AreaData[] = [{ min: null, max: null }];
+
+function c(definition: string, name: string, color: string, params: Record<string, number>, lineSize = 2, areas: AreaData[] = ALL): CurveData {
+  return { definition, name, color, lineSize, params, areas };
+}
+
+function set(curves: CurveData[], current?: string, ppu = 40): CurveSetData {
+  const s: CurveSetData = { format: FORMAT, version: VERSION, view: { cx: 0, cy: 0, pxPerUnit: ppu }, curves };
+  if (current) s.current = current;
+  return s;
+}
+
+export function emptySet(): CurveSetData {
+  return { format: FORMAT, version: VERSION, view: { cx: 0, cy: 0, pxPerUnit: 40 }, curves: [] };
+}
+
+export const samples: Sample[] = [
+  {
+    id: "lines",
+    name: "01 Lines",
+    description: "Three first degree polynomials: slope a and offset b.",
+    set: set([
+      c("poly1", "Rising", "blue", { a: 1, b: 0 }),
+      c("poly1", "Falling", "red", { a: -0.5, b: 2 }),
+      c("poly1", "Steep", "green", { a: 3, b: -4 }),
+    ], "Rising"),
+  },
+  {
+    id: "parabolas",
+    name: "02 Parabolas",
+    description: "y = a x^2 with different a: wider, narrower, opening downwards.",
+    set: set([
+      c("poly2", "a=1", "blue", { a: 1, b: 0, c: 0 }),
+      c("poly2", "a=0.25", "orange", { a: 0.25, b: 0, c: 0 }),
+      c("poly2", "a=-0.5", "red", { a: -0.5, b: 0, c: 0 }),
+      c("poly2", "shifted", "purple", { a: 0.5, b: -2, c: 1 }),
+    ], "a=1"),
+  },
+  {
+    id: "roots",
+    name: "03 Roots",
+    description: "A parabola with roots at -3 and 1, a cubic with roots at -2, 0 and 2, and the x axis as a line.",
+    set: set([
+      c("poly2", "Roots -3 and 1", "red", { a: 1, b: 2, c: -3 }),
+      c("poly3", "Roots -2, 0, 2", "green", { a: 1, b: 0, c: -4, d: 0 }),
+      c("poly1", "x axis", "gray", { a: 0, b: 0 }, 1),
+    ], "Roots -3 and 1"),
+  },
+  {
+    id: "cubics",
+    name: "04 Cubics",
+    description: "Third degree polynomials: S shape, two turning points and a flat spot.",
+    set: set([
+      c("poly3", "S shape", "blue", { a: 0.25, b: 0, c: 0, d: 0 }),
+      c("poly3", "Two turns", "teal", { a: 0.3, b: 0, c: -3, d: 1 }),
+      c("poly3", "Flat spot", "pink", { a: -0.2, b: 0, c: 0, d: 2 }),
+    ], "S shape"),
+  },
+  {
+    id: "gaps",
+    name: "05 Definition areas",
+    description: "Curves that are defined only on parts of x: one interval, and two intervals with a gap.",
+    set: set([
+      c("poly2", "On -3..3", "orange", { a: -0.5, b: 0, c: 4 }, 3, [{ min: -3, max: 3 }]),
+      c("poly1", "Two pieces", "purple", { a: 1, b: -1 }, 3, [{ min: -8, max: -2 }, { min: 2, max: 8 }]),
+      c("poly3", "Right half", "teal", { a: 0.1, b: 0, c: -1, d: 0 }, 2, [{ min: 0, max: null }]),
+    ], "On -3..3"),
+  },
+  {
+    id: "oldscale",
+    name: "06 Old scale 1",
+    description: "The old default zoom (Scale 1, one pixel per unit) with flat curves over a wide range.",
+    set: set([
+      c("poly2", "Wide parabola", "blue", { a: 0.004, b: 0, c: -10 }),
+      c("poly3", "Wide cubic", "red", { a: 0.00001, b: 0, c: -0.5, d: 0 }),
+      c("poly1", "Slope", "green", { a: 0.5, b: 10 }),
+    ], "Wide parabola", 1),
+  },
+];
+
+export function getSample(id: string): Sample | undefined {
+  return samples.find((s) => s.id === id);
+}

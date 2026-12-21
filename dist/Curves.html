@@ -10,63 +10,110 @@
   color-scheme: light dark;
   --page: #f2f2f2; --bar: #e4e4e4; --ink: #1d1d1d; --ink-dim: #666; --line: #c8c8c8;
   --stage: #ffffff; --grid: #d6d6d6; --grid2: #ececec; --axis: #222222; --pill: rgba(255,255,255,0.85);
-  --btn: #f7f7f7; --btn-hover: #ffffff;
+  --btn: #f7f7f7; --btn-hover: #ffffff; --panel: #f6f6f6; --panel-title: #dcdcdc; --accent: #2a62d9; --accent-ink: #ffffff; --bad: #c0392b; --good: #1e7d3a;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #161616; --bar: #262626; --ink: #e8e8e8; --ink-dim: #9a9a9a; --line: #3c3c3c;
     --stage: #1b1b1b; --grid: #3a3a3a; --grid2: #2a2a2a; --axis: #e0e0e0; --pill: rgba(27,27,27,0.85);
-    --btn: #333333; --btn-hover: #3d3d3d;
+    --btn: #333333; --btn-hover: #3d3d3d; --panel: #242424; --panel-title: #333333; --accent: #5b8def; --accent-ink: #0b1220; --bad: #ff7b6b; --good: #6fd08c;
   }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { display: flex; flex-direction: column; background: var(--page); color: var(--ink); font: 14px system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { position: relative; overflow: hidden; background: var(--page); color: var(--ink); font: 14px system-ui, -apple-system, "Segoe UI", sans-serif; }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
-#bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; background: var(--bar); border-bottom: 1px solid var(--line); }
-#bar h1 { margin: 0 8px 0 0; font-size: 15px; font-weight: 600; }
-#bar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
-#bar button, #bar select { font: inherit; color: var(--ink); background: var(--btn); border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
-#bar button:hover, #bar select:hover { background: var(--btn-hover); }
-#bar label { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); }
-#bar .note { margin-left: auto; color: var(--ink-dim); font-size: 12px; }
-</style>
-<header id="bar">
-  <h1>Curves</h1>
-  <button id="btnLine" title="Add a first degree polynomial">+ Line</button>
-  <button id="btnParabola" title="Add a second degree polynomial">+ Parabola</button>
-  <button id="btnCubic" title="Add a third degree polynomial">+ Cubic</button>
-  <button id="btnRemove" title="Remove the current curve">Remove</button>
-  <span class="sep"></span>
-  <label><input type="checkbox" id="chkGrid" checked> Grid</label>
-  <label><input type="checkbox" id="chkAlt"> Alternate grid colour</label>
-  <label>Scale <select id="selScale">
-    <option value="0.1">0.1 (10 px/unit)</option>
-    <option value="1">1 (1 px/unit)</option>
-    <option value="10">10 (0.1 px/unit)</option>
-    <option value="custom" disabled>custom</option>
-  </select></label>
-  <button id="btnReset" title="Back to the start view (also double click)">Reset view</button>
-  <span class="note" id="lblCount"></span>
-</header>
-<style>
-#stage { position: relative; flex: 1 1 auto; min-height: 120px; overflow: hidden; background: var(--stage); }
+#stage { position: absolute; inset: 0; overflow: hidden; background: var(--stage); }
 #stage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 #layerTop { cursor: grab; touch-action: none; }
 #layerTop.dragging { cursor: grabbing; }
+#panels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.panel { position: absolute; pointer-events: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.22); display: flex; flex-direction: column; }
+.panel-title { display: flex; align-items: center; justify-content: space-between; padding: 5px 6px 5px 10px; background: var(--panel-title); border-radius: 7px 7px 0 0; font-weight: 600; cursor: move; user-select: none; touch-action: none; }
+.panel-title.dragging { cursor: grabbing; }
+.panel-close { font: inherit; line-height: 1; border: 0; background: transparent; color: var(--ink); cursor: pointer; padding: 2px 7px; border-radius: 4px; font-size: 16px; }
+.panel-close:hover { background: var(--btn-hover); }
+[data-panel=control] .panel-close { display: none; }
+.panel-body { padding: 10px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.panel-body > * { flex-shrink: 0; }
+.panel { user-select: none; }
+.panel input, .panel textarea, .status, .hint, .formula, .desc { user-select: text; }
+.panel button, .panel select, .panel input[type=text], .panel input[type=number] { font: inherit; color: var(--ink); background: var(--btn); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; }
+.panel button { cursor: pointer; }
+.panel button:hover:not(:disabled) { background: var(--btn-hover); }
+.panel button:disabled { opacity: .45; cursor: default; }
+.panel button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.panel button.primary:disabled { background: var(--btn); color: var(--ink); border-color: var(--line); }
+.panel input.invalid { border-color: var(--bad); outline: 1px solid var(--bad); }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.combo { min-width: 110px; max-width: 160px; }
+.msg { color: var(--ink-dim); font-size: 12px; min-height: 1em; }
+.field { display: flex; align-items: center; gap: 8px; }
+.field > label { width: 96px; flex: none; color: var(--ink-dim); }
+.field > input[type=text], .field > select { flex: 1 1 auto; min-width: 0; }
+.field > .hex { width: 90px; flex: none; }
+.formula { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; font-weight: 600; padding: 4px 0; overflow-wrap: anywhere; }
+.desc, .dim, .empty { color: var(--ink-dim); font-size: 12px; }
+.note { color: var(--ink-dim); font-size: 12px; }
+.factors { display: flex; flex-direction: column; gap: 4px; }
+.factor { display: flex; align-items: center; gap: 8px; }
+.factor label { width: 14px; font-weight: 600; }
+.factor input[type=range] { flex: 1 1 auto; min-width: 0; }
+.factor input.num { width: 68px; }
+.swatches { display: flex; gap: 5px; flex-wrap: wrap; }
+.swatch { width: 20px; height: 20px; padding: 0 !important; border-radius: 50% !important; background: var(--l) !important; border: 2px solid transparent !important; }
+@media (prefers-color-scheme: dark) { .swatch { background: var(--d) !important; } }
+.swatch.sel { border-color: var(--ink) !important; }
+.status { font-size: 12px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--line); }
+.status.ok { border-color: var(--good); }
+.status.bad { border-color: var(--bad); }
+.status ul { margin: 4px 0 0; padding-left: 16px; }
+.status .errs, .errs { color: var(--bad); }
+.status .notes { color: var(--ink-dim); }
+.status code { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.hint { font-size: 12px; color: var(--ink-dim); min-height: 2.6em; }
+.etext { width: 100%; height: 190px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; background: var(--btn); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 6px; white-space: pre; }
+.eform { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }
+.erow { border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.erow.view { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.eline { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: end; }
+.ef { display: flex; flex-direction: column; font-size: 11px; color: var(--ink-dim); gap: 1px; }
+.ef input, .ef select { font-size: 13px; }
+.ef input.num { width: 76px; } .ef input.col { width: 88px; } .ef input.areas { width: 150px; }
+.efactors { display: contents; }
+.etools { margin-left: auto; display: flex; gap: 3px; }
+.panel h4 { margin: 8px 0 2px; }
+.panel ul { margin: 0; padding-left: 18px; }
+.panel p { margin: 0; }
 </style>
 <main id="stage">
   <canvas id="layerGrid"></canvas>
   <canvas id="layerCurves"></canvas>
   <canvas id="layerTop"></canvas>
 </main>
+<div id="panels"></div>
 <script>
 "use strict";
 (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __esm = (fn, res, err) => function __init() {
+    if (err) throw err[0];
+    try {
+      return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+    } catch (e) {
+      throw err = [e], e;
+    }
+  };
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+
   // src/core/params.ts
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
@@ -81,6 +128,12 @@ body { display: flex; flex-direction: column; background: var(--page); color: va
     }
     return out;
   }
+  function areasMin(areas) {
+    return areas.length ? Math.min(...areas.map((a) => a.min)) : NaN;
+  }
+  function areasMax(areas) {
+    return areas.length ? Math.max(...areas.map((a) => a.max)) : NaN;
+  }
   function intersectAreas(areas, lo, hi) {
     const out = [];
     for (const a of areas) {
@@ -90,41 +143,19 @@ body { display: flex; flex-direction: column; background: var(--page); color: va
     }
     return out;
   }
+  var init_params = __esm({
+    "src/core/params.ts"() {
+      "use strict";
+    }
+  });
 
   // src/core/definition.ts
-  var UNBOUNDED = [{ min: -Infinity, max: Infinity }];
   function factor(name, def, description = "") {
     return { name, kind: "factor", description, min: -10, max: 10, default: def };
   }
-  var X = { name: "x", kind: "x", description: "independent variable" };
-  var Y = { name: "y", kind: "y", description: "function value" };
-  var poly1 = {
-    id: "poly1",
-    name: "First Degree Polynomial Function",
-    description: "First degree polynomial function like y=ax+b",
-    formula: "y={a}x+{b}",
-    params: [X, Y, factor("a", 1), factor("b", 0)],
-    areas: UNBOUNDED,
-    evaluate: (v) => v.a * v.x + v.b
-  };
-  var poly2 = {
-    id: "poly2",
-    name: "Second Degree Polynomial Function",
-    description: "Second degree polynomial function like y=ax^2+bx+c",
-    formula: "y={a}x^2+{b}x+{c}",
-    params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0)],
-    areas: UNBOUNDED,
-    evaluate: (v) => v.a * v.x * v.x + v.b * v.x + v.c
-  };
-  var poly3 = {
-    id: "poly3",
-    name: "Third Degree Polynomial Function",
-    description: "Third degree polynomial function like y=ax^3+bx^2+cx+d",
-    formula: "y={a}x^3+{b}x^2+{c}x+{d}",
-    params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0), factor("d", 0)],
-    areas: UNBOUNDED,
-    evaluate: (v) => v.a * v.x * v.x * v.x + v.b * v.x * v.x + v.c * v.x + v.d
-  };
+  function getDefinition(id) {
+    return definitions.find((d) => d.id === id);
+  }
   function factorsOf(def) {
     return def.params.filter((p) => p.kind === "factor");
   }
@@ -139,160 +170,218 @@ body { display: flex; flex-direction: column; background: var(--page); color: va
       return v === void 0 ? m : v.toFixed(2);
     });
   }
+  var UNBOUNDED, X, Y, poly1, poly2, poly3, definitions;
+  var init_definition = __esm({
+    "src/core/definition.ts"() {
+      "use strict";
+      UNBOUNDED = [{ min: -Infinity, max: Infinity }];
+      X = { name: "x", kind: "x", description: "independent variable" };
+      Y = { name: "y", kind: "y", description: "function value" };
+      poly1 = {
+        id: "poly1",
+        name: "First Degree Polynomial Function",
+        description: "First degree polynomial function like y=ax+b",
+        formula: "y={a}x+{b}",
+        params: [X, Y, factor("a", 1), factor("b", 0)],
+        areas: UNBOUNDED,
+        evaluate: (v) => v.a * v.x + v.b
+      };
+      poly2 = {
+        id: "poly2",
+        name: "Second Degree Polynomial Function",
+        description: "Second degree polynomial function like y=ax^2+bx+c",
+        formula: "y={a}x^2+{b}x+{c}",
+        params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0)],
+        areas: UNBOUNDED,
+        evaluate: (v) => v.a * v.x * v.x + v.b * v.x + v.c
+      };
+      poly3 = {
+        id: "poly3",
+        name: "Third Degree Polynomial Function",
+        description: "Third degree polynomial function like y=ax^3+bx^2+cx+d",
+        formula: "y={a}x^3+{b}x^2+{c}x+{d}",
+        params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0), factor("d", 0)],
+        areas: UNBOUNDED,
+        evaluate: (v) => v.a * v.x * v.x * v.x + v.b * v.x * v.x + v.c * v.x + v.d
+      };
+      definitions = [poly1, poly2, poly3];
+    }
+  });
 
   // src/core/palette.ts
-  var palette = [
-    { name: "blue", light: "#1f5fbf", dark: "#6aa7ff" },
-    { name: "red", light: "#c62828", dark: "#ff7b72" },
-    { name: "green", light: "#2e7d32", dark: "#7ee787" },
-    { name: "orange", light: "#d9730d", dark: "#ffa657" },
-    { name: "purple", light: "#7b3fb8", dark: "#d2a8ff" },
-    { name: "teal", light: "#00796b", dark: "#56d4c4" },
-    { name: "pink", light: "#c2185b", dark: "#ff8fc0" },
-    { name: "gray", light: "#455a64", dark: "#b0bec5" }
-  ];
-  var HEX = /^#[0-9a-fA-F]{6}$/;
-  function isValidColor(c) {
-    return palette.some((p) => p.name === c) || HEX.test(c);
+  function isValidColor(c2) {
+    return palette.some((p) => p.name === c2) || HEX.test(c2);
   }
-  function resolveColor(c, dark) {
-    const p = palette.find((q) => q.name === c);
+  function resolveColor(c2, dark) {
+    const p = palette.find((q) => q.name === c2);
     if (p) return dark ? p.dark : p.light;
-    return HEX.test(c) ? c : dark ? palette[0].dark : palette[0].light;
+    return HEX.test(c2) ? c2 : dark ? palette[0].dark : palette[0].light;
   }
   function nextColor(index) {
     return palette[index % palette.length].name;
   }
+  var palette, HEX;
+  var init_palette = __esm({
+    "src/core/palette.ts"() {
+      "use strict";
+      palette = [
+        { name: "blue", light: "#1f5fbf", dark: "#6aa7ff" },
+        { name: "red", light: "#c62828", dark: "#ff7b72" },
+        { name: "green", light: "#2e7d32", dark: "#7ee787" },
+        { name: "orange", light: "#d9730d", dark: "#ffa657" },
+        { name: "purple", light: "#7b3fb8", dark: "#d2a8ff" },
+        { name: "teal", light: "#00796b", dark: "#56d4c4" },
+        { name: "pink", light: "#c2185b", dark: "#ff8fc0" },
+        { name: "gray", light: "#455a64", dark: "#b0bec5" }
+      ];
+      HEX = /^#[0-9a-fA-F]{6}$/;
+    }
+  });
 
   // src/core/curve.ts
-  var Curve = class {
-    id;
-    definition;
-    name;
-    color;
-    lineSize;
-    /** Definition areas for x of this curve (start as a copy of the definition's). */
-    areas;
-    values;
-    constructor(id, name, definition, color = "blue", lineSize = 1) {
-      this.id = id;
-      this.name = name;
-      this.definition = definition;
-      this.color = color;
-      this.lineSize = lineSize;
-      this.areas = normalizeAreas(definition.areas);
-      this.values = defaultValues(definition);
+  var Curve;
+  var init_curve = __esm({
+    "src/core/curve.ts"() {
+      "use strict";
+      init_definition();
+      init_params();
+      Curve = class {
+        id;
+        definition;
+        name;
+        color;
+        lineSize;
+        /** Definition areas for x of this curve (start as a copy of the definition's). */
+        areas;
+        values;
+        constructor(id, name, definition, color = "blue", lineSize = 1) {
+          this.id = id;
+          this.name = name;
+          this.definition = definition;
+          this.color = color;
+          this.lineSize = lineSize;
+          this.areas = normalizeAreas(definition.areas);
+          this.values = defaultValues(definition);
+        }
+        /** Copy of the factor values. */
+        get params() {
+          return { ...this.values };
+        }
+        getParam(name) {
+          const v = this.values[name];
+          if (v === void 0) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
+          return v;
+        }
+        /** Sets a factor, clamped to its range. Returns the stored value. */
+        setParam(name, value) {
+          const def = factorsOf(this.definition).find((p) => p.name === name);
+          if (!def) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
+          if (!Number.isFinite(value)) throw new Error(`Curve ${this.name}: factor "${name}" needs a finite number`);
+          const v = clamp(value, def.min ?? -Infinity, def.max ?? Infinity);
+          this.values[name] = v;
+          return v;
+        }
+        get formula() {
+          return renderFormula(this.definition, this.values);
+        }
+        get description() {
+          return this.definition.description;
+        }
+        /** y for one x. Outside the definition areas the result is NaN. */
+        valueAt(x) {
+          if (!this.areas.some((a) => x >= a.min && x <= a.max)) return NaN;
+          return this.definition.evaluate({ ...this.values, x });
+        }
+      };
     }
-    /** Copy of the factor values. */
-    get params() {
-      return { ...this.values };
-    }
-    getParam(name) {
-      const v = this.values[name];
-      if (v === void 0) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
-      return v;
-    }
-    /** Sets a factor, clamped to its range. Returns the stored value. */
-    setParam(name, value) {
-      const def = factorsOf(this.definition).find((p) => p.name === name);
-      if (!def) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
-      if (!Number.isFinite(value)) throw new Error(`Curve ${this.name}: factor "${name}" needs a finite number`);
-      const v = clamp(value, def.min ?? -Infinity, def.max ?? Infinity);
-      this.values[name] = v;
-      return v;
-    }
-    get formula() {
-      return renderFormula(this.definition, this.values);
-    }
-    get description() {
-      return this.definition.description;
-    }
-    /** y for one x. Outside the definition areas the result is NaN. */
-    valueAt(x) {
-      if (!this.areas.some((a) => x >= a.min && x <= a.max)) return NaN;
-      return this.definition.evaluate({ ...this.values, x });
-    }
-  };
+  });
 
   // src/core/view.ts
-  var MIN_PX_PER_UNIT = 0.01;
-  var MAX_PX_PER_UNIT = 1e5;
-  var SCALE_PRESETS = [0.1, 1, 10];
-  var View = class _View {
-    cx = 0;
-    cy = 0;
-    pxPerUnit;
-    width;
-    height;
-    constructor(width = 800, height = 800, pxPerUnit = 40) {
-      this.width = width;
-      this.height = height;
-      this.pxPerUnit = clamp(pxPerUnit, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
-    }
-    /** Old style scale value (units per pixel). */
-    get scale() {
-      return 1 / this.pxPerUnit;
-    }
-    setScale(scale) {
-      if (!(scale > 0) || !Number.isFinite(scale)) throw new Error("scale must be a positive number");
-      this.pxPerUnit = clamp(1 / scale, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
-    }
-    resize(width, height) {
-      this.width = width;
-      this.height = height;
-    }
-    /** Screen pixel -> unit coordinates (y points up). */
-    toUnit(px, py) {
-      return {
-        x: this.cx + (px - this.width / 2) / this.pxPerUnit,
-        y: this.cy - (py - this.height / 2) / this.pxPerUnit
+  var MIN_PX_PER_UNIT, MAX_PX_PER_UNIT, SCALE_PRESETS, View;
+  var init_view = __esm({
+    "src/core/view.ts"() {
+      "use strict";
+      init_params();
+      MIN_PX_PER_UNIT = 0.01;
+      MAX_PX_PER_UNIT = 1e5;
+      SCALE_PRESETS = [0.1, 1, 10];
+      View = class _View {
+        cx = 0;
+        cy = 0;
+        pxPerUnit;
+        width;
+        height;
+        constructor(width = 800, height = 800, pxPerUnit = 40) {
+          this.width = width;
+          this.height = height;
+          this.pxPerUnit = clamp(pxPerUnit, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
+        }
+        /** Old style scale value (units per pixel). */
+        get scale() {
+          return 1 / this.pxPerUnit;
+        }
+        setScale(scale) {
+          if (!(scale > 0) || !Number.isFinite(scale)) throw new Error("scale must be a positive number");
+          this.pxPerUnit = clamp(1 / scale, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
+        }
+        resize(width, height) {
+          this.width = width;
+          this.height = height;
+        }
+        /** Screen pixel -> unit coordinates (y points up). */
+        toUnit(px, py) {
+          return {
+            x: this.cx + (px - this.width / 2) / this.pxPerUnit,
+            y: this.cy - (py - this.height / 2) / this.pxPerUnit
+          };
+        }
+        /** Unit coordinates -> screen pixel. */
+        toPixel(x, y) {
+          return {
+            x: this.width / 2 + (x - this.cx) * this.pxPerUnit,
+            y: this.height / 2 - (y - this.cy) * this.pxPerUnit
+          };
+        }
+        get xMin() {
+          return this.cx - this.width / 2 / this.pxPerUnit;
+        }
+        get xMax() {
+          return this.cx + this.width / 2 / this.pxPerUnit;
+        }
+        get yMin() {
+          return this.cy - this.height / 2 / this.pxPerUnit;
+        }
+        get yMax() {
+          return this.cy + this.height / 2 / this.pxPerUnit;
+        }
+        /** Zoom by a factor (> 1 zooms in); the unit under (px, py) stays under the cursor. */
+        zoomAt(px, py, factor2) {
+          if (!(factor2 > 0) || !Number.isFinite(factor2)) return;
+          const before = this.toUnit(px, py);
+          this.pxPerUnit = clamp(this.pxPerUnit * factor2, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
+          const after = this.toUnit(px, py);
+          this.cx += before.x - after.x;
+          this.cy += before.y - after.y;
+        }
+        /** Drag by a pixel distance: the content follows the mouse. */
+        panBy(dxPx, dyPx) {
+          this.cx -= dxPx / this.pxPerUnit;
+          this.cy += dyPx / this.pxPerUnit;
+        }
+        reset() {
+          this.cx = 0;
+          this.cy = 0;
+          this.pxPerUnit = 40;
+        }
+        clone() {
+          const v = new _View(this.width, this.height, this.pxPerUnit);
+          v.cx = this.cx;
+          v.cy = this.cy;
+          return v;
+        }
       };
     }
-    /** Unit coordinates -> screen pixel. */
-    toPixel(x, y) {
-      return {
-        x: this.width / 2 + (x - this.cx) * this.pxPerUnit,
-        y: this.height / 2 - (y - this.cy) * this.pxPerUnit
-      };
-    }
-    get xMin() {
-      return this.cx - this.width / 2 / this.pxPerUnit;
-    }
-    get xMax() {
-      return this.cx + this.width / 2 / this.pxPerUnit;
-    }
-    get yMin() {
-      return this.cy - this.height / 2 / this.pxPerUnit;
-    }
-    get yMax() {
-      return this.cy + this.height / 2 / this.pxPerUnit;
-    }
-    /** Zoom by a factor (> 1 zooms in); the unit under (px, py) stays under the cursor. */
-    zoomAt(px, py, factor2) {
-      if (!(factor2 > 0) || !Number.isFinite(factor2)) return;
-      const before = this.toUnit(px, py);
-      this.pxPerUnit = clamp(this.pxPerUnit * factor2, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
-      const after = this.toUnit(px, py);
-      this.cx += before.x - after.x;
-      this.cy += before.y - after.y;
-    }
-    /** Drag by a pixel distance: the content follows the mouse. */
-    panBy(dxPx, dyPx) {
-      this.cx -= dxPx / this.pxPerUnit;
-      this.cy += dyPx / this.pxPerUnit;
-    }
-    reset() {
-      this.cx = 0;
-      this.cy = 0;
-      this.pxPerUnit = 40;
-    }
-    clone() {
-      const v = new _View(this.width, this.height, this.pxPerUnit);
-      v.cx = this.cx;
-      v.cy = this.cy;
-      return v;
-    }
-  };
+  });
 
   // src/core/sampler.ts
   function sampleCurve(curve, view, opts = {}) {
@@ -321,128 +410,167 @@ body { display: flex; flex-direction: column; background: var(--page); color: va
     }
     return segments;
   }
+  var init_sampler = __esm({
+    "src/core/sampler.ts"() {
+      "use strict";
+      init_params();
+    }
+  });
 
   // src/core/manager.ts
-  var CurveManager = class {
-    view;
-    curves = [];
-    current = null;
-    listeners = [];
-    lineSize = 1;
-    counter = 0;
-    // ids per manager, not global (keeps tests independent)
-    added = 0;
-    constructor(view = new View()) {
-      this.view = view;
-    }
-    addListener(l) {
-      this.listeners.push(l);
-    }
-    removeListener(l) {
-      this.listeners = this.listeners.filter((x) => x !== l);
-    }
-    emit(fn) {
-      for (const l of [...this.listeners]) fn(l);
-    }
-    get all() {
-      return this.curves;
-    }
-    get currentCurve() {
-      return this.current;
-    }
-    get allLineSize() {
-      return this.lineSize;
-    }
-    getById(id) {
-      return this.curves.find((c) => c.id === id);
-    }
-    getByName(name) {
-      return this.curves.find((c) => c.name === name);
-    }
-    /** Creates a curve, makes it current and tells the listeners. */
-    addCurve(definition, name, params, color) {
-      this.counter++;
-      const id = `c${this.counter}`;
-      const label = name && name.trim() !== "" ? name.trim() : `Curve${this.counter}`;
-      const curve = new Curve(id, label, definition, color ?? nextColor(this.added), this.lineSize);
-      this.added++;
-      if (params) for (const [k, v] of Object.entries(params)) curve.setParam(k, v);
-      this.curves.push(curve);
-      this.emit((l) => l.curveAdded?.(curve));
-      this.setCurrentCurve(curve);
-      return curve;
-    }
-    /** Removes a curve; the first remaining curve becomes current (like the old version). */
-    removeCurve(curve) {
-      if (!curve || !this.curves.includes(curve)) return;
-      this.curves = this.curves.filter((c) => c !== curve);
-      this.emit((l) => l.curveRemoved?.(curve));
-      if (this.current === curve) this.setCurrentCurve(this.curves[0] ?? null);
-    }
-    removeCurrentCurve() {
-      this.removeCurve(this.current);
-    }
-    removeAll() {
-      for (const c of [...this.curves]) this.removeCurve(c);
-    }
-    setCurrentCurve(curve) {
-      if (curve !== null && !this.curves.includes(curve)) throw new Error("curve does not belong to this manager");
-      this.current = curve;
-      this.emit((l) => l.currentCurveChanged?.(curve));
-    }
-    setCurrentCurveById(id) {
-      this.setCurrentCurve(this.getById(id) ?? null);
-      return this.current;
-    }
-    renameCurve(curve, name) {
-      const n = name.trim();
-      if (n === "") throw new Error("curve name must not be empty");
-      curve.name = n;
-      this.emit((l) => l.curveChanged?.(curve));
-    }
-    setCurveColor(curve, color) {
-      if (!isValidColor(color)) throw new Error(`unknown colour "${color}"`);
-      curve.color = color;
-      this.emit((l) => l.curveChanged?.(curve));
-    }
-    setCurveLineSize(curve, size) {
-      curve.lineSize = checkLineSize(size);
-      this.emit((l) => l.curveChanged?.(curve));
-    }
-    setAllLineSize(size) {
-      this.lineSize = checkLineSize(size);
-      for (const c of this.curves) {
-        c.lineSize = this.lineSize;
-        this.emit((l) => l.curveChanged?.(c));
-      }
-    }
-    setCurveParam(curve, name, value) {
-      const v = curve.setParam(name, value);
-      this.emit((l) => l.curveChanged?.(curve));
-      return v;
-    }
-    /** Old "Scale": units per pixel (0.1, 1, 10 in the old toolbox). */
-    setScale(scale) {
-      this.view.setScale(scale);
-      this.emit((l) => l.viewChanged?.(this.view));
-    }
-    zoomAt(px, py, factor2) {
-      this.view.zoomAt(px, py, factor2);
-      this.emit((l) => l.viewChanged?.(this.view));
-    }
-    panBy(dxPx, dyPx) {
-      this.view.panBy(dxPx, dyPx);
-      this.emit((l) => l.viewChanged?.(this.view));
-    }
-    resetView() {
-      this.view.reset();
-      this.emit((l) => l.viewChanged?.(this.view));
-    }
-  };
   function checkLineSize(size) {
     if (!Number.isInteger(size) || size < 1 || size > 20) throw new Error("line size must be a whole number from 1 to 20");
     return size;
   }
+  var CurveManager;
+  var init_manager = __esm({
+    "src/core/manager.ts"() {
+      "use strict";
+      init_curve();
+      init_params();
+      init_palette();
+      init_view();
+      CurveManager = class {
+        view;
+        curves = [];
+        current = null;
+        listeners = [];
+        lineSize = 1;
+        counter = 0;
+        // ids per manager, not global (keeps tests independent)
+        added = 0;
+        constructor(view = new View()) {
+          this.view = view;
+        }
+        addListener(l) {
+          this.listeners.push(l);
+        }
+        removeListener(l) {
+          this.listeners = this.listeners.filter((x) => x !== l);
+        }
+        emit(fn) {
+          for (const l of [...this.listeners]) fn(l);
+        }
+        get all() {
+          return this.curves;
+        }
+        get currentCurve() {
+          return this.current;
+        }
+        get allLineSize() {
+          return this.lineSize;
+        }
+        /** Name the next added curve gets when none is given. */
+        get nextName() {
+          return `Curve${this.counter + 1}`;
+        }
+        /** Colour the next added curve will get (for the preview in the Add panel). */
+        get nextColor() {
+          return nextColor(this.added);
+        }
+        getById(id) {
+          return this.curves.find((c2) => c2.id === id);
+        }
+        getByName(name) {
+          return this.curves.find((c2) => c2.name === name);
+        }
+        /** Creates a curve, makes it current and tells the listeners. */
+        addCurve(definition, name, params, color) {
+          this.counter++;
+          const id = `c${this.counter}`;
+          const label = name && name.trim() !== "" ? name.trim() : `Curve${this.counter}`;
+          const curve = new Curve(id, label, definition, color ?? nextColor(this.added), this.lineSize);
+          this.added++;
+          if (params) for (const [k, v] of Object.entries(params)) curve.setParam(k, v);
+          this.curves.push(curve);
+          this.emit((l) => l.curveAdded?.(curve));
+          this.setCurrentCurve(curve);
+          return curve;
+        }
+        /** Removes a curve; the first remaining curve becomes current (like the old version). */
+        removeCurve(curve) {
+          if (!curve || !this.curves.includes(curve)) return;
+          this.curves = this.curves.filter((c2) => c2 !== curve);
+          this.emit((l) => l.curveRemoved?.(curve));
+          if (this.current === curve) this.setCurrentCurve(this.curves[0] ?? null);
+        }
+        removeCurrentCurve() {
+          this.removeCurve(this.current);
+        }
+        removeAll() {
+          for (const c2 of [...this.curves]) this.removeCurve(c2);
+        }
+        setCurrentCurve(curve) {
+          if (curve !== null && !this.curves.includes(curve)) throw new Error("curve does not belong to this manager");
+          this.current = curve;
+          this.emit((l) => l.currentCurveChanged?.(curve));
+        }
+        setCurrentCurveById(id) {
+          this.setCurrentCurve(this.getById(id) ?? null);
+          return this.current;
+        }
+        renameCurve(curve, name) {
+          const n = name.trim();
+          if (n === "") throw new Error("curve name must not be empty");
+          curve.name = n;
+          this.emit((l) => l.curveChanged?.(curve));
+        }
+        setCurveColor(curve, color) {
+          if (!isValidColor(color)) throw new Error(`unknown colour "${color}"`);
+          curve.color = color;
+          this.emit((l) => l.curveChanged?.(curve));
+        }
+        setCurveLineSize(curve, size) {
+          curve.lineSize = checkLineSize(size);
+          this.emit((l) => l.curveChanged?.(curve));
+        }
+        setAllLineSize(size) {
+          this.lineSize = checkLineSize(size);
+          for (const c2 of this.curves) {
+            c2.lineSize = this.lineSize;
+            this.emit((l) => l.curveChanged?.(c2));
+          }
+        }
+        /** Replaces the definition areas of x; at least one valid area is needed. */
+        setCurveAreas(curve, areas) {
+          const clean = normalizeAreas(areas);
+          if (clean.length === 0) throw new Error("a curve needs at least one valid area");
+          curve.areas = clean;
+          this.emit((l) => l.curveChanged?.(curve));
+        }
+        setCurveParam(curve, name, value) {
+          const v = curve.setParam(name, value);
+          this.emit((l) => l.curveChanged?.(curve));
+          return v;
+        }
+        /** Old "Scale": units per pixel (0.1, 1, 10 in the old toolbox). */
+        setScale(scale) {
+          this.view.setScale(scale);
+          this.emit((l) => l.viewChanged?.(this.view));
+        }
+        /** Sets centre and zoom in one step (used when a curve set is loaded). */
+        setView(cx, cy, pxPerUnit) {
+          if (!Number.isFinite(cx) || !Number.isFinite(cy) || !(pxPerUnit > 0)) throw new Error("invalid view");
+          this.view.cx = cx;
+          this.view.cy = cy;
+          this.view.setScale(1 / pxPerUnit);
+          this.emit((l) => l.viewChanged?.(this.view));
+        }
+        zoomAt(px, py, factor2) {
+          this.view.zoomAt(px, py, factor2);
+          this.emit((l) => l.viewChanged?.(this.view));
+        }
+        panBy(dxPx, dyPx) {
+          this.view.panBy(dxPx, dyPx);
+          this.emit((l) => l.viewChanged?.(this.view));
+        }
+        resetView() {
+          this.view.reset();
+          this.emit((l) => l.viewChanged?.(this.view));
+        }
+      };
+    }
+  });
 
   // src/core/grid.ts
   function niceStep(pxPerUnit, minPx = 25) {
@@ -474,22 +602,1359 @@ body { display: flex; flex-direction: column; background: var(--page); color: va
   function positionDecimals(pxPerUnit) {
     return Math.max(0, Math.min(8, Math.ceil(Math.log10(pxPerUnit) - 1e-9)));
   }
+  var init_grid = __esm({
+    "src/core/grid.ts"() {
+      "use strict";
+    }
+  });
+
+  // src/core/files.ts
+  function areasToData(areas) {
+    return areas.map((a) => ({
+      min: Number.isFinite(a.min) ? a.min : null,
+      max: Number.isFinite(a.max) ? a.max : null
+    }));
+  }
+  function dataToAreas(areas) {
+    return areas.map((a) => ({ min: a.min ?? -Infinity, max: a.max ?? Infinity }));
+  }
+  function areasToText(areas) {
+    return areas.map((a) => `${a.min ?? ""}..${a.max ?? ""}`).join("; ");
+  }
+  function parseAreasText(text) {
+    const parts = text.split(";").map((p) => p.trim()).filter((p) => p !== "");
+    if (parts.length === 0) return { error: "enter at least one area, for example -5..5 or .. for everything" };
+    const areas = [];
+    for (const part of parts) {
+      const bounds = part.split("..");
+      if (bounds.length !== 2) return { error: `"${part}" needs the form min..max` };
+      const nums = [];
+      for (const raw of bounds) {
+        const t = raw.trim();
+        if (t === "" || /^[+-]?(inf|infinity|∞)$/i.test(t)) {
+          nums.push(null);
+          continue;
+        }
+        const n = Number(t);
+        if (!Number.isFinite(n)) return { error: `"${t}" is not a number` };
+        nums.push(n);
+      }
+      const [min, max] = nums;
+      if (min !== null && max !== null && min > max) return { error: `${min}..${max}: min must not be larger than max` };
+      areas.push({ min, max });
+    }
+    return { areas };
+  }
+  function curveSetFromManager(m) {
+    const set2 = {
+      format: FORMAT,
+      version: VERSION,
+      view: { cx: m.view.cx, cy: m.view.cy, pxPerUnit: m.view.pxPerUnit },
+      curves: m.all.map((c2) => ({
+        definition: c2.definition.id,
+        name: c2.name,
+        color: c2.color,
+        lineSize: c2.lineSize,
+        params: c2.params,
+        areas: areasToData(c2.areas)
+      }))
+    };
+    if (m.currentCurve) set2.current = m.currentCurve.name;
+    return set2;
+  }
+  function stringifyCurveSet(set2) {
+    return JSON.stringify(set2, null, 2);
+  }
+  function applyCurveSet(m, set2) {
+    m.removeAll();
+    for (const c2 of set2.curves) {
+      const def = getDefinition(c2.definition);
+      if (!def) throw new Error(`unknown definition "${c2.definition}"`);
+      const curve = m.addCurve(def, c2.name, c2.params, c2.color);
+      m.setCurveLineSize(curve, c2.lineSize);
+      m.setCurveAreas(curve, dataToAreas(c2.areas));
+    }
+    if (set2.view) m.setView(set2.view.cx, set2.view.cy, set2.view.pxPerUnit);
+    const cur = set2.current !== void 0 ? m.getByName(set2.current) : void 0;
+    if (cur) m.setCurrentCurve(cur);
+  }
+  function isObject(v) {
+    return typeof v === "object" && v !== null && !Array.isArray(v);
+  }
+  function factorHint(def, name) {
+    const p = factorsOf(def).find((f) => f.name === name);
+    if (!p) return "";
+    return `Factor ${name}: ${p.min} to ${p.max}, default ${p.default}. Values outside are limited.`;
+  }
+  function checkCurveSet(text) {
+    const errors = [];
+    const notes = [];
+    const err = (path, message) => errors.push({ path, message });
+    const note = (path, message) => notes.push({ path, message });
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch (e) {
+      err("$", `not valid JSON: ${e.message}`);
+      return { errors, notes, set: null };
+    }
+    if (!isObject(raw)) {
+      err("$", "the file must contain one JSON object");
+      return { errors, notes, set: null };
+    }
+    for (const k of Object.keys(raw)) if (!TOP_KEYS.includes(k)) note(k, "unknown key, ignored");
+    if (raw.format !== FORMAT) err("format", `must be "${FORMAT}"`);
+    if (raw.version !== VERSION) err("version", `must be ${VERSION}`);
+    let view;
+    if (raw.view !== void 0) {
+      if (!isObject(raw.view)) err("view", "must be an object with cx, cy and pxPerUnit");
+      else {
+        const v = raw.view;
+        for (const k of ["cx", "cy", "pxPerUnit"]) {
+          if (typeof v[k] !== "number" || !Number.isFinite(v[k])) err(`view.${k}`, "must be a finite number");
+        }
+        if (typeof v.pxPerUnit === "number" && v.pxPerUnit <= 0) err("view.pxPerUnit", "must be larger than 0");
+        if (errors.every((e) => !e.path.startsWith("view"))) {
+          let ppu = v.pxPerUnit;
+          if (ppu < MIN_PX_PER_UNIT || ppu > MAX_PX_PER_UNIT) {
+            note("view.pxPerUnit", `will be limited to ${MIN_PX_PER_UNIT}..${MAX_PX_PER_UNIT}`);
+            ppu = Math.min(MAX_PX_PER_UNIT, Math.max(MIN_PX_PER_UNIT, ppu));
+          }
+          view = { cx: v.cx, cy: v.cy, pxPerUnit: ppu };
+        }
+      }
+    }
+    if (raw.current !== void 0 && typeof raw.current !== "string") err("current", "must be a text");
+    const curves = [];
+    if (!Array.isArray(raw.curves)) err("curves", "must be a list");
+    else {
+      if (raw.curves.length === 0) note("curves", "no curves");
+      raw.curves.forEach((item, i) => {
+        const at = `curves[${i}]`;
+        if (!isObject(item)) return err(at, "must be an object");
+        for (const k of Object.keys(item)) if (!CURVE_KEYS.includes(k)) note(`${at}.${k}`, "unknown key, ignored");
+        const before = errors.length;
+        const def = typeof item.definition === "string" ? getDefinition(item.definition) : void 0;
+        if (!def) err(`${at}.definition`, `unknown curve family ${JSON.stringify(item.definition)}; use ${definitions.map((d) => d.id).join(", ")}`);
+        let name = `Curve${i + 1}`;
+        if (item.name === void 0) note(`${at}.name`, `missing, will be called ${name}`);
+        else if (typeof item.name !== "string" || item.name.trim() === "") err(`${at}.name`, "must be a text that is not empty");
+        else name = item.name.trim();
+        let color = nextColor(i);
+        if (item.color === void 0) note(`${at}.color`, `missing, will be ${color}`);
+        else if (typeof item.color !== "string" || !isValidColor(item.color)) err(`${at}.color`, `must be a palette name (${palette.map((p) => p.name).join(", ")}) or #rrggbb`);
+        else color = item.color;
+        let lineSize = 1;
+        if (item.lineSize === void 0) note(`${at}.lineSize`, "missing, will be 1");
+        else if (typeof item.lineSize !== "number" || !Number.isInteger(item.lineSize) || item.lineSize < MIN_LINE_SIZE || item.lineSize > MAX_LINE_SIZE)
+          err(`${at}.lineSize`, `must be a whole number from ${MIN_LINE_SIZE} to ${MAX_LINE_SIZE}`);
+        else lineSize = item.lineSize;
+        const params = def ? defaultValues(def) : {};
+        if (item.params !== void 0) {
+          if (!isObject(item.params)) err(`${at}.params`, 'must be an object like {"a": 1}');
+          else if (def) {
+            const factors = factorsOf(def);
+            for (const [k, v] of Object.entries(item.params)) {
+              const f = factors.find((p) => p.name === k);
+              if (!f) err(`${at}.params.${k}`, `unknown factor; ${def.name} has ${factors.map((p) => p.name).join(", ")}`);
+              else if (typeof v !== "number" || !Number.isFinite(v)) err(`${at}.params.${k}`, "must be a finite number");
+              else {
+                if (v < (f.min ?? -Infinity) || v > (f.max ?? Infinity)) note(`${at}.params.${k}`, `will be limited to ${f.min}..${f.max}`);
+                params[k] = Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, v));
+              }
+            }
+          }
+        } else note(`${at}.params`, "missing, the default values are used");
+        let areas = def ? areasToData(def.areas) : [{ min: null, max: null }];
+        if (item.areas !== void 0) {
+          if (!Array.isArray(item.areas) || item.areas.length === 0) err(`${at}.areas`, "must be a list with at least one area");
+          else {
+            const out = [];
+            item.areas.forEach((a, j) => {
+              const ap = `${at}.areas[${j}]`;
+              if (!isObject(a)) return err(ap, 'must be an object like {"min": -5, "max": 5}');
+              const ok = (v) => v === null || typeof v === "number" && Number.isFinite(v);
+              if (!ok(a.min) || !ok(a.max)) return err(ap, "min and max must be a finite number or null (unbounded)");
+              const min = a.min;
+              const max = a.max;
+              if (min !== null && max !== null && min > max) return err(ap, "min must not be larger than max");
+              out.push({ min, max });
+            });
+            areas = out;
+          }
+        }
+        if (errors.length === before && def) curves.push({ definition: def.id, name, color, lineSize, params, areas });
+      });
+    }
+    const names = /* @__PURE__ */ new Set();
+    for (const c2 of curves) {
+      if (names.has(c2.name)) note("curves", `the name "${c2.name}" is used more than once`);
+      names.add(c2.name);
+    }
+    if (typeof raw.current === "string" && errors.length === 0 && !names.has(raw.current)) note("current", `no curve is called "${raw.current}"`);
+    if (errors.length) return { errors, notes, set: null };
+    const set2 = { format: FORMAT, version: VERSION, curves };
+    if (view) set2.view = view;
+    if (typeof raw.current === "string" && names.has(raw.current)) set2.current = raw.current;
+    return { errors, notes, set: set2 };
+  }
+  var FORMAT, VERSION, MIN_LINE_SIZE, MAX_LINE_SIZE, TOP_KEYS, CURVE_KEYS, FIELD_HINTS;
+  var init_files = __esm({
+    "src/core/files.ts"() {
+      "use strict";
+      init_definition();
+      init_palette();
+      init_view();
+      FORMAT = "curves";
+      VERSION = 1;
+      MIN_LINE_SIZE = 1;
+      MAX_LINE_SIZE = 20;
+      TOP_KEYS = ["format", "version", "view", "current", "curves"];
+      CURVE_KEYS = ["definition", "name", "color", "lineSize", "params", "areas"];
+      FIELD_HINTS = {
+        format: `Always "${FORMAT}".`,
+        version: `File format version, currently ${VERSION}.`,
+        "view.cx": "x of the view centre in units.",
+        "view.cy": "y of the view centre in units.",
+        "view.pxPerUnit": `Zoom in pixels per unit, ${MIN_PX_PER_UNIT} to ${MAX_PX_PER_UNIT}. The old Scale is 1 divided by this (Scale 0.1 = 10).`,
+        current: "Name of the current curve (optional).",
+        definition: `Curve family: ${definitions.map((d) => d.id).join(", ")}.`,
+        name: "Name of the curve, must not be empty. Names may repeat, but unique names are easier to use in the console.",
+        color: `A palette name (${palette.map((p) => p.name).join(", ")}) or #rrggbb.`,
+        lineSize: `Line width in pixels, whole number ${MIN_LINE_SIZE} to ${MAX_LINE_SIZE}.`,
+        areas: 'Where x is defined: min..max, several separated by ";". An empty bound is unbounded, ".." is everything. Example: -5..-1; 1..5'
+      };
+    }
+  });
+
+  // src/core/samples.ts
+  function c(definition, name, color, params, lineSize = 2, areas = ALL) {
+    return { definition, name, color, lineSize, params, areas };
+  }
+  function set(curves, current, ppu = 40) {
+    const s = { format: FORMAT, version: VERSION, view: { cx: 0, cy: 0, pxPerUnit: ppu }, curves };
+    if (current) s.current = current;
+    return s;
+  }
+  function emptySet() {
+    return { format: FORMAT, version: VERSION, view: { cx: 0, cy: 0, pxPerUnit: 40 }, curves: [] };
+  }
+  function getSample(id) {
+    return samples.find((s) => s.id === id);
+  }
+  var ALL, samples;
+  var init_samples = __esm({
+    "src/core/samples.ts"() {
+      "use strict";
+      init_files();
+      ALL = [{ min: null, max: null }];
+      samples = [
+        {
+          id: "lines",
+          name: "01 Lines",
+          description: "Three first degree polynomials: slope a and offset b.",
+          set: set([
+            c("poly1", "Rising", "blue", { a: 1, b: 0 }),
+            c("poly1", "Falling", "red", { a: -0.5, b: 2 }),
+            c("poly1", "Steep", "green", { a: 3, b: -4 })
+          ], "Rising")
+        },
+        {
+          id: "parabolas",
+          name: "02 Parabolas",
+          description: "y = a x^2 with different a: wider, narrower, opening downwards.",
+          set: set([
+            c("poly2", "a=1", "blue", { a: 1, b: 0, c: 0 }),
+            c("poly2", "a=0.25", "orange", { a: 0.25, b: 0, c: 0 }),
+            c("poly2", "a=-0.5", "red", { a: -0.5, b: 0, c: 0 }),
+            c("poly2", "shifted", "purple", { a: 0.5, b: -2, c: 1 })
+          ], "a=1")
+        },
+        {
+          id: "roots",
+          name: "03 Roots",
+          description: "A parabola with roots at -3 and 1, a cubic with roots at -2, 0 and 2, and the x axis as a line.",
+          set: set([
+            c("poly2", "Roots -3 and 1", "red", { a: 1, b: 2, c: -3 }),
+            c("poly3", "Roots -2, 0, 2", "green", { a: 1, b: 0, c: -4, d: 0 }),
+            c("poly1", "x axis", "gray", { a: 0, b: 0 }, 1)
+          ], "Roots -3 and 1")
+        },
+        {
+          id: "cubics",
+          name: "04 Cubics",
+          description: "Third degree polynomials: S shape, two turning points and a flat spot.",
+          set: set([
+            c("poly3", "S shape", "blue", { a: 0.25, b: 0, c: 0, d: 0 }),
+            c("poly3", "Two turns", "teal", { a: 0.3, b: 0, c: -3, d: 1 }),
+            c("poly3", "Flat spot", "pink", { a: -0.2, b: 0, c: 0, d: 2 })
+          ], "S shape")
+        },
+        {
+          id: "gaps",
+          name: "05 Definition areas",
+          description: "Curves that are defined only on parts of x: one interval, and two intervals with a gap.",
+          set: set([
+            c("poly2", "On -3..3", "orange", { a: -0.5, b: 0, c: 4 }, 3, [{ min: -3, max: 3 }]),
+            c("poly1", "Two pieces", "purple", { a: 1, b: -1 }, 3, [{ min: -8, max: -2 }, { min: 2, max: 8 }]),
+            c("poly3", "Right half", "teal", { a: 0.1, b: 0, c: -1, d: 0 }, 2, [{ min: 0, max: null }])
+          ], "On -3..3")
+        },
+        {
+          id: "oldscale",
+          name: "06 Old scale 1",
+          description: "The old default zoom (Scale 1, one pixel per unit) with flat curves over a wide range.",
+          set: set([
+            c("poly2", "Wide parabola", "blue", { a: 4e-3, b: 0, c: -10 }),
+            c("poly3", "Wide cubic", "red", { a: 1e-5, b: 0, c: -0.5, d: 0 }),
+            c("poly1", "Slope", "green", { a: 0.5, b: 10 })
+          ], "Wide parabola", 1)
+        }
+      ];
+    }
+  });
+
+  // src/core/settings.ts
+  function defaultSettings() {
+    return { layout: {}, grid: { show: true, alt: false } };
+  }
+  function parseSettings(raw) {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+    const r = raw;
+    const out = defaultSettings();
+    if (typeof r.layout === "object" && r.layout !== null && !Array.isArray(r.layout)) {
+      for (const [id, v] of Object.entries(r.layout)) {
+        if (typeof v !== "object" || v === null) continue;
+        const p = v;
+        if (typeof p.x !== "number" || typeof p.y !== "number" || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+        out.layout[id] = { x: Math.round(p.x), y: Math.round(p.y), open: p.open === true };
+      }
+    }
+    if (typeof r.grid === "object" && r.grid !== null) {
+      const g = r.grid;
+      if (typeof g.show === "boolean") out.grid.show = g.show;
+      if (typeof g.alt === "boolean") out.grid.alt = g.alt;
+    }
+    return out;
+  }
+  var init_settings = __esm({
+    "src/core/settings.ts"() {
+      "use strict";
+    }
+  });
+
+  // src/core/index.ts
+  var core_exports = {};
+  __export(core_exports, {
+    Curve: () => Curve,
+    CurveManager: () => CurveManager,
+    FIELD_HINTS: () => FIELD_HINTS,
+    FORMAT: () => FORMAT,
+    MAX_LINE_SIZE: () => MAX_LINE_SIZE,
+    MAX_PX_PER_UNIT: () => MAX_PX_PER_UNIT,
+    MIN_LINE_SIZE: () => MIN_LINE_SIZE,
+    MIN_PX_PER_UNIT: () => MIN_PX_PER_UNIT,
+    SCALE_PRESETS: () => SCALE_PRESETS,
+    VERSION: () => VERSION,
+    View: () => View,
+    applyCurveSet: () => applyCurveSet,
+    areasMax: () => areasMax,
+    areasMin: () => areasMin,
+    areasToData: () => areasToData,
+    areasToText: () => areasToText,
+    axisTicks: () => axisTicks,
+    checkCurveSet: () => checkCurveSet,
+    clamp: () => clamp,
+    curveSetFromManager: () => curveSetFromManager,
+    dataToAreas: () => dataToAreas,
+    defaultSettings: () => defaultSettings,
+    defaultValues: () => defaultValues,
+    definitions: () => definitions,
+    emptySet: () => emptySet,
+    factorHint: () => factorHint,
+    factorsOf: () => factorsOf,
+    formatTick: () => formatTick,
+    getDefinition: () => getDefinition,
+    getSample: () => getSample,
+    intersectAreas: () => intersectAreas,
+    isValidColor: () => isValidColor,
+    nextColor: () => nextColor,
+    niceStep: () => niceStep,
+    normalizeAreas: () => normalizeAreas,
+    palette: () => palette,
+    parseAreasText: () => parseAreasText,
+    parseSettings: () => parseSettings,
+    poly1: () => poly1,
+    poly2: () => poly2,
+    poly3: () => poly3,
+    positionDecimals: () => positionDecimals,
+    renderFormula: () => renderFormula,
+    resolveColor: () => resolveColor,
+    sampleCurve: () => sampleCurve,
+    samples: () => samples,
+    stringifyCurveSet: () => stringifyCurveSet
+  });
+  var init_core = __esm({
+    "src/core/index.ts"() {
+      "use strict";
+      init_params();
+      init_definition();
+      init_palette();
+      init_curve();
+      init_view();
+      init_sampler();
+      init_manager();
+      init_grid();
+      init_files();
+      init_samples();
+      init_settings();
+    }
+  });
 
   // src/ui.ts
-  var manager = new CurveManager();
-  var state = { showGrid: true, altGrid: false };
-  var theme = readTheme();
-  var mouse = null;
-  var dpr = window.devicePixelRatio || 1;
-  function $(id) {
-    const el = document.getElementById(id);
-    if (!el) throw new Error(`missing element #${id}`);
+  init_core();
+
+  // src/ui/add.ts
+  init_core();
+
+  // src/ui/dom.ts
+  function append(el, children) {
+    for (const c2 of children) {
+      if (c2 === null || c2 === void 0 || c2 === false) continue;
+      el.appendChild(typeof c2 === "object" ? c2 : document.createTextNode(String(c2)));
+    }
+  }
+  function h(tag, attrs = {}, ...children) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === void 0 || v === null || v === false) continue;
+      if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (k === "class") el.className = String(v);
+      else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+      else if (k === "dataset" && typeof v === "object") Object.assign(el.dataset, v);
+      else if (k === "for") el.setAttribute("for", String(v));
+      else if (k in el && k !== "list") el[k] = v;
+      else el.setAttribute(k, String(v));
+    }
+    append(el, children);
     return el;
   }
-  var stage = $("stage");
-  var layerGrid = $("layerGrid");
-  var layerCurves = $("layerCurves");
-  var layerTop = $("layerTop");
+  function clear(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  // src/ui/factor.ts
+  init_core();
+  function factorControl(param, value, onInput, hint = "") {
+    const min = param.min ?? -10;
+    const max = param.max ?? 10;
+    const slider = h("input", { type: "range", min: String(min), max: String(max), step: "0.01", title: hint });
+    const box = h("input", { type: "number", min: String(min), max: String(max), step: "0.01", class: "num", title: hint });
+    slider.value = String(value);
+    box.value = value.toFixed(2);
+    slider.addEventListener("input", () => {
+      const v = parseFloat(slider.value);
+      box.value = v.toFixed(2);
+      onInput(v);
+    });
+    box.addEventListener("change", () => {
+      const parsed = parseFloat(box.value);
+      if (!Number.isFinite(parsed)) {
+        box.value = parseFloat(slider.value).toFixed(2);
+        return;
+      }
+      const v = clamp(parsed, min, max);
+      slider.value = String(v);
+      box.value = v.toFixed(2);
+      onInput(v);
+    });
+    const el = h("div", { class: "factor", title: hint }, h("label", {}, param.name), slider, box);
+    return {
+      el,
+      set(v) {
+        if (document.activeElement !== slider) slider.value = String(v);
+        if (document.activeElement !== box) box.value = v.toFixed(2);
+      }
+    };
+  }
+
+  // src/ui/add.ts
+  function setupAddPanel(panel, manager2, stage2) {
+    let def = definitions[0];
+    let values = defaultValues(def);
+    let name = "";
+    let formula;
+    let nameInput;
+    function updatePreview() {
+      const c2 = new Curve("preview", name || manager2.nextName, def, manager2.nextColor);
+      for (const [k, v] of Object.entries(values)) c2.setParam(k, v);
+      formula.textContent = c2.formula;
+      stage2.setPreview(c2);
+    }
+    function build() {
+      clear(panel.body);
+      const family = h("select", { title: "Curve family" }, ...definitions.map((d) => h("option", { value: d.id }, d.name)));
+      family.value = def.id;
+      family.addEventListener("change", () => {
+        def = definitions.find((d) => d.id === family.value) ?? definitions[0];
+        values = defaultValues(def);
+        build();
+      });
+      nameInput = h("input", { type: "text", placeholder: manager2.nextName, title: "Name of the new curve", value: name });
+      nameInput.addEventListener("input", () => {
+        name = nameInput.value;
+        updatePreview();
+      });
+      nameInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") add();
+      });
+      formula = h("div", { class: "formula", title: def.description });
+      const factors = h("div", { class: "factors" });
+      for (const p of factorsOf(def)) {
+        factors.appendChild(
+          factorControl(p, values[p.name], (v) => {
+            values[p.name] = v;
+            updatePreview();
+          }, factorHint(def, p.name)).el
+        );
+      }
+      const addBtn = h("button", { class: "primary", onclick: add }, "Add");
+      panel.body.append(
+        h("div", { class: "field" }, h("label", {}, "Family"), family),
+        h("div", { class: "field" }, h("label", {}, "Name"), nameInput),
+        formula,
+        h("div", { class: "desc" }, def.description),
+        factors,
+        h("div", { class: "buttons" }, addBtn)
+      );
+      updatePreview();
+    }
+    function add() {
+      const label = name;
+      const vals = { ...values };
+      panel.hide();
+      manager2.addCurve(def, label, vals);
+    }
+    panel.onShow = () => {
+      name = "";
+      values = defaultValues(def);
+      build();
+      nameInput.focus();
+    };
+    panel.onHide = () => stage2.setPreview(null);
+  }
+
+  // src/ui/control.ts
+  init_core();
+
+  // src/ui/fileio.ts
+  function api() {
+    const c2 = window.claude;
+    return c2 && typeof c2.use === "function" ? c2 : void 0;
+  }
+  var downloadsPromise;
+  function getDownloads() {
+    downloadsPromise ??= (async () => {
+      const a = api();
+      if (!a) {
+        return {
+          async save({ filename, data }) {
+            const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1e3);
+          }
+        };
+      }
+      try {
+        return await a.use("downloads") ?? null;
+      } catch {
+        return null;
+      }
+    })();
+    return downloadsPromise;
+  }
+  async function saveText(filename, data) {
+    const d = await getDownloads();
+    if (!d) return "Saving is not available here.";
+    try {
+      await d.save({ filename, data });
+      return null;
+    } catch (e) {
+      return `Saving failed: ${e.message ?? e}`;
+    }
+  }
+  function pickFile() {
+    return new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".json,application/json,text/plain";
+      input.addEventListener("change", async () => {
+        const f = input.files?.[0];
+        if (!f) return resolve(null);
+        try {
+          resolve({ name: f.name, text: await f.text() });
+        } catch {
+          resolve(null);
+        }
+      });
+      input.addEventListener("cancel", () => resolve(null));
+      input.click();
+    });
+  }
+
+  // src/ui/control.ts
+  function setupControl(host2, manager2, editor2) {
+    const panel = host2.get("control");
+    const combo = h("select", { class: "combo", title: "Current curve" });
+    combo.addEventListener("change", () => manager2.setCurrentCurveById(combo.value));
+    const message = h("span", { class: "msg" });
+    const show = (id) => () => host2.get(id).toggle();
+    const openFile = async () => {
+      const f = await pickFile();
+      if (!f) return;
+      const r = checkCurveSet(f.text);
+      if (r.set) {
+        applyCurveSet(manager2, r.set);
+        editor2.refresh();
+        say(`Opened ${f.name}`);
+      } else {
+        editor2.loadText(f.text);
+        say(`${f.name} has errors, see the editor`);
+      }
+    };
+    const saveBtn = h("button", { title: "Save all curves as a JSON file", onclick: async () => {
+      const { curveSetFromManager: curveSetFromManager2, stringifyCurveSet: stringifyCurveSet2 } = await Promise.resolve().then(() => (init_core(), core_exports));
+      const err = await saveText("Curves.json", stringifyCurveSet2(curveSetFromManager2(manager2)));
+      say(err ?? "Saved Curves.json");
+    } }, "Save");
+    void getDownloads().then((d) => {
+      if (!d) saveBtn.style.display = "none";
+    });
+    const sampleSel = h("select", { title: "Ready-made curve sets" }, h("option", { value: "" }, "Samples\u2026"), ...samples.map((s) => h("option", { value: s.id, title: s.description }, s.name)));
+    sampleSel.addEventListener("change", () => {
+      const s = samples.find((x) => x.id === sampleSel.value);
+      sampleSel.value = "";
+      if (!s) return;
+      applyCurveSet(manager2, structuredClone(s.set));
+      editor2.refresh();
+      say(s.description);
+    });
+    let timer;
+    function say(t) {
+      message.textContent = t;
+      clearTimeout(timer);
+      timer = setTimeout(() => message.textContent = "", 5e3);
+    }
+    panel.body.append(
+      h(
+        "div",
+        { class: "buttons" },
+        h("button", { class: "primary", onclick: show("add"), title: "Add a new curve" }, "Add"),
+        h("button", { onclick: () => manager2.removeCurrentCurve(), title: "Remove the current curve" }, "Remove"),
+        combo,
+        h("button", { onclick: show("curve"), title: "Properties of the current curve" }, "\u2026"),
+        h("button", { onclick: show("manager"), title: "Properties of all curves, grid and scale" }, "Props"),
+        h("button", { onclick: show("editor"), title: "Edit the curve set as form or JSON" }, "Editor"),
+        h("button", { onclick: openFile, title: "Open a JSON curve set" }, "Open\u2026"),
+        saveBtn,
+        sampleSel,
+        h("button", { onclick: show("help") }, "Help")
+      ),
+      message
+    );
+    function sync() {
+      clear(combo);
+      for (const c2 of manager2.all) combo.appendChild(h("option", { value: c2.id }, c2.name));
+      if (manager2.all.length === 0) combo.appendChild(h("option", { value: "" }, "(no curves)"));
+      combo.value = manager2.currentCurve?.id ?? "";
+      combo.disabled = manager2.all.length === 0;
+    }
+    manager2.addListener({ curveAdded: sync, curveRemoved: sync, curveChanged: sync, currentCurveChanged: sync });
+    sync();
+  }
+
+  // src/ui/curveprops.ts
+  init_core();
+  function setupCurvePanel(panel, manager2) {
+    let shown = null;
+    let nameInput;
+    let formula;
+    let sizeSelect;
+    let hexInput;
+    let areasInput;
+    let areasNote;
+    let swatches = [];
+    let factors = /* @__PURE__ */ new Map();
+    const dark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
+    function rebuild() {
+      clear(panel.body);
+      factors = /* @__PURE__ */ new Map();
+      swatches = [];
+      const curve = manager2.currentCurve;
+      shown = curve;
+      if (!curve) {
+        panel.body.append(h("p", { class: "empty" }, "No curve is selected. Add one with Add, or pick one in the list."));
+        return;
+      }
+      nameInput = h("input", { type: "text", title: FIELD_HINTS.name, value: curve.name });
+      nameInput.addEventListener("change", () => {
+        try {
+          manager2.renameCurve(curve, nameInput.value);
+          nameInput.classList.remove("invalid");
+        } catch (e) {
+          nameInput.classList.add("invalid");
+          nameInput.title = e.message;
+          nameInput.value = curve.name;
+        }
+      });
+      nameInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") nameInput.blur();
+      });
+      formula = h("div", { class: "formula" });
+      const desc = h("div", { class: "desc" }, curve.description);
+      const sw = h("div", { class: "swatches" });
+      for (const p of palette) {
+        const b = h("button", { class: "swatch", title: p.name, onclick: () => manager2.setCurveColor(curve, p.name) });
+        b.style.setProperty("--l", p.light);
+        b.style.setProperty("--d", p.dark);
+        b.dataset.color = p.name;
+        swatches.push(b);
+        sw.appendChild(b);
+      }
+      hexInput = h("input", { type: "text", class: "hex", placeholder: "#rrggbb", maxLength: 7, title: "Other colour as #rrggbb" });
+      const setHex = () => {
+        const v = hexInput.value.trim();
+        if (isValidColor(v) && v.startsWith("#")) {
+          hexInput.classList.remove("invalid");
+          manager2.setCurveColor(curve, v);
+        } else hexInput.classList.add("invalid");
+      };
+      hexInput.addEventListener("change", setHex);
+      hexInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") setHex();
+      });
+      sizeSelect = h("select", { title: FIELD_HINTS.lineSize }, ...[1, 2, 3, 4, 5, 6, 8].map((n) => h("option", { value: String(n) }, String(n))));
+      sizeSelect.addEventListener("change", () => manager2.setCurveLineSize(curve, Number(sizeSelect.value)));
+      areasInput = h("input", { type: "text", title: FIELD_HINTS.areas });
+      areasNote = h("div", { class: "note" });
+      areasInput.addEventListener("change", () => {
+        const r = parseAreasText(areasInput.value);
+        if ("error" in r) {
+          areasInput.classList.add("invalid");
+          areasNote.textContent = r.error;
+          return;
+        }
+        areasInput.classList.remove("invalid");
+        areasNote.textContent = "";
+        manager2.setCurveAreas(curve, dataToAreas(r.areas));
+      });
+      const fbox = h("div", { class: "factors" });
+      for (const p of factorsOf(curve.definition)) {
+        const fc = factorControl(p, curve.getParam(p.name), (v) => manager2.setCurveParam(curve, p.name, v), factorHint(curve.definition, p.name));
+        factors.set(p.name, fc);
+        fbox.appendChild(fc.el);
+      }
+      panel.body.append(
+        h("div", { class: "field" }, h("label", {}, "Name"), nameInput),
+        formula,
+        desc,
+        h("div", { class: "field" }, h("label", {}, "Colour"), sw),
+        h("div", { class: "field" }, h("label", {}, "Other"), hexInput),
+        h("div", { class: "field" }, h("label", {}, "Line size"), sizeSelect),
+        fbox,
+        h("div", { class: "field" }, h("label", {}, "x areas"), areasInput),
+        areasNote
+      );
+      patch(curve);
+    }
+    function patch(curve) {
+      if (document.activeElement !== nameInput) nameInput.value = curve.name;
+      formula.textContent = curve.formula;
+      formula.style.color = resolveColor(curve.color, dark());
+      sizeSelect.value = String(curve.lineSize);
+      if (!Array.from(sizeSelect.options).some((o) => o.value === sizeSelect.value)) {
+        sizeSelect.appendChild(h("option", { value: sizeSelect.value }, sizeSelect.value));
+        sizeSelect.value = String(curve.lineSize);
+      }
+      for (const b of swatches) b.classList.toggle("sel", b.dataset.color === curve.color);
+      if (document.activeElement !== hexInput) hexInput.value = curve.color.startsWith("#") ? curve.color : "";
+      for (const [name, fc] of factors) fc.set(curve.getParam(name));
+      if (document.activeElement !== areasInput) {
+        areasInput.value = areasToText(areasToData(curve.areas));
+        areasInput.classList.remove("invalid");
+        areasNote.textContent = "";
+      }
+    }
+    manager2.addListener({
+      currentCurveChanged: () => {
+        if (panel.isOpen) rebuild();
+      },
+      curveChanged: (c2) => {
+        if (panel.isOpen && c2 === shown && c2 === manager2.currentCurve) patch(c2);
+      }
+    });
+    panel.onShow = rebuild;
+  }
+
+  // src/ui/editor.ts
+  init_core();
+  function setupEditor(panel, manager2) {
+    let dirty = false;
+    let working = null;
+    let check = { errors: [], notes: [], set: null };
+    const status = h("div", { class: "status" });
+    const hint = h("div", { class: "hint" }, "Click into a field to see what it means.");
+    const form = h("div", { class: "eform" });
+    const text = h("textarea", { class: "etext", spellcheck: false, wrap: "off" });
+    const applyBtn = h("button", { class: "primary", title: "Use this curve set in the app", onclick: apply }, "Apply");
+    const saveBtn = h("button", { title: "Save the text as a JSON file", onclick: save }, "Save");
+    const toggleBtn = h("button", { onclick: toggleText, title: "Hide or show the JSON text" }, "Hide text");
+    panel.body.append(
+      h(
+        "div",
+        { class: "buttons" },
+        h("button", { onclick: () => refresh(), title: "Take the current state of the app" }, "Get from app"),
+        applyBtn,
+        h("button", { onclick: open, title: "Load a JSON file into the editor" }, "Open\u2026"),
+        saveBtn,
+        h("button", { onclick: addRow, title: "Add a curve to the set" }, "New row"),
+        toggleBtn
+      ),
+      status,
+      form,
+      hint,
+      text
+    );
+    void getDownloads().then((d) => {
+      if (!d) saveBtn.style.display = "none";
+    });
+    panel.body.addEventListener("focusin", (e) => {
+      const t = e.target.closest("[data-hint]");
+      if (t) hint.textContent = t.dataset.hint ?? "";
+    });
+    function toggleText() {
+      const hidden = text.style.display === "none";
+      text.style.display = hidden ? "" : "none";
+      toggleBtn.textContent = hidden ? "Hide text" : "Show text";
+    }
+    function render() {
+      clear(status);
+      if (check.errors.length === 0) {
+        status.className = "status ok";
+        status.append(h("div", {}, `OK: ${check.set?.curves.length ?? 0} curve(s).${dirty ? " Not applied yet." : ""}`));
+      } else {
+        status.className = "status bad";
+        status.append(h("div", {}, `${check.errors.length} error(s), nothing can be applied or saved:`));
+      }
+      const list = (items, cls) => {
+        if (!items.length) return;
+        const ul = h("ul", { class: cls });
+        for (const i of items.slice(0, 8)) ul.appendChild(h("li", {}, h("code", {}, i.path), ` ${i.message}`));
+        if (items.length > 8) ul.appendChild(h("li", {}, `\u2026 and ${items.length - 8} more`));
+        status.appendChild(ul);
+      };
+      list(check.errors, "errs");
+      list(check.notes, "notes");
+      applyBtn.disabled = check.errors.length > 0;
+      saveBtn.disabled = check.errors.length > 0;
+    }
+    function recheck(rebuildForm) {
+      check = checkCurveSet(text.value);
+      if (check.set) working = structuredClone(check.set);
+      render();
+      if (rebuildForm) buildForm();
+    }
+    function setText(s, fromForm) {
+      text.value = s;
+      recheck(!fromForm);
+    }
+    function refresh() {
+      dirty = false;
+      setText(stringifyCurveSet(curveSetFromManager(manager2)), false);
+    }
+    function commit() {
+      if (!working) return;
+      dirty = true;
+      setText(stringifyCurveSet(working), true);
+    }
+    text.addEventListener("input", () => {
+      dirty = true;
+      recheck(true);
+    });
+    function apply() {
+      if (!check.set) return;
+      applyCurveSet(manager2, check.set);
+      refresh();
+    }
+    async function save() {
+      if (check.errors.length) return;
+      const err = await saveText("Curves.json", text.value);
+      if (err) status.appendChild(h("div", { class: "errs" }, err));
+    }
+    async function open() {
+      const f = await pickFile();
+      if (!f) return;
+      loadText(f.text);
+    }
+    function loadText(s) {
+      dirty = true;
+      text.value = s;
+      recheck(true);
+      panel.show();
+    }
+    function addRow() {
+      if (!working) return;
+      const def = definitions[0];
+      working.curves.push({ definition: def.id, name: `Curve${working.curves.length + 1}`, color: palette[working.curves.length % palette.length].name, lineSize: 2, params: defaultValues(def), areas: [{ min: null, max: null }] });
+      commit();
+    }
+    function field(label, hintKey, input, hintText) {
+      input.dataset.hint = hintText ?? (hintKey ? FIELD_HINTS[hintKey] : "");
+      return h("label", { class: "ef" }, h("span", {}, label), input);
+    }
+    function buildForm() {
+      clear(form);
+      if (!check.set || !working) {
+        form.append(h("p", { class: "dim" }, "The form is available when the text has no errors."));
+        return;
+      }
+      const w = working;
+      const view = w.view;
+      if (view) {
+        const num = (k) => {
+          const i = h("input", { type: "number", step: "any", value: String(view[k]), class: "num" });
+          i.addEventListener("change", () => {
+            const v = parseFloat(i.value);
+            if (Number.isFinite(v)) {
+              view[k] = v;
+              commit();
+            }
+          });
+          return field(k, `view.${k}`, i);
+        };
+        form.append(h("div", { class: "erow view" }, h("b", {}, "View"), num("cx"), num("cy"), num("pxPerUnit")));
+      }
+      w.curves.forEach((c2, idx) => form.appendChild(row(w, c2, idx)));
+    }
+    function row(w, c2, idx) {
+      const def = getDefinition(c2.definition);
+      const defSel = h("select", {}, ...definitions.map((d) => h("option", { value: d.id }, d.name)));
+      defSel.value = c2.definition;
+      defSel.addEventListener("change", () => {
+        c2.definition = defSel.value;
+        const d = getDefinition(c2.definition);
+        if (d) c2.params = defaultValues(d);
+        commit();
+        buildForm();
+      });
+      const name = h("input", { type: "text", value: c2.name });
+      name.addEventListener("change", () => {
+        c2.name = name.value;
+        if (w.current === void 0 && idx === 0) w.current = c2.name;
+        commit();
+      });
+      const color = h("input", { type: "text", value: c2.color, class: "col", list: "paletteNames" });
+      color.addEventListener("change", () => {
+        c2.color = color.value.trim();
+        commit();
+      });
+      const size = h("input", { type: "number", min: "1", max: "20", step: "1", value: String(c2.lineSize), class: "num" });
+      size.addEventListener("change", () => {
+        c2.lineSize = Math.round(parseFloat(size.value));
+        commit();
+      });
+      const areas = h("input", { type: "text", value: areasToText(c2.areas), class: "areas" });
+      areas.addEventListener("change", () => {
+        const r = parseAreasText(areas.value);
+        if ("error" in r) {
+          areas.classList.add("invalid");
+          areas.title = r.error;
+          hint.textContent = r.error;
+          return;
+        }
+        areas.classList.remove("invalid");
+        c2.areas = r.areas;
+        commit();
+      });
+      const factors = h("span", { class: "efactors" });
+      if (def) {
+        for (const p of factorsOf(def)) {
+          const i = h("input", { type: "number", step: "any", value: String(c2.params[p.name] ?? p.default), class: "num" });
+          i.addEventListener("change", () => {
+            const v = parseFloat(i.value);
+            if (Number.isFinite(v)) {
+              c2.params[p.name] = v;
+              commit();
+            }
+          });
+          factors.appendChild(field(p.name, null, i, factorHint(def, p.name)));
+        }
+      }
+      const move = (d) => {
+        const j = idx + d;
+        if (j < 0 || j >= w.curves.length) return;
+        [w.curves[idx], w.curves[j]] = [w.curves[j], w.curves[idx]];
+        commit();
+      };
+      const tools = h(
+        "span",
+        { class: "etools" },
+        h("button", { title: "Move up", onclick: () => move(-1) }, "\u25B2"),
+        h("button", { title: "Move down", onclick: () => move(1) }, "\u25BC"),
+        h("button", { title: "Copy this row", onclick: () => {
+          w.curves.splice(idx + 1, 0, structuredClone(c2));
+          commit();
+        } }, "copy"),
+        h("button", { title: "Remove this row", onclick: () => {
+          w.curves.splice(idx, 1);
+          commit();
+        } }, "\u2715")
+      );
+      return h(
+        "div",
+        { class: "erow" },
+        h("div", { class: "eline" }, field("definition", "definition", defSel), field("name", "name", name), tools),
+        h("div", { class: "eline" }, field("colour", "color", color), field("line", "lineSize", size), field("x areas", "areas", areas)),
+        h("div", { class: "eline" }, factors)
+      );
+    }
+    const dl = h("datalist", { id: "paletteNames" }, ...palette.map((p) => h("option", { value: p.name })));
+    panel.body.appendChild(dl);
+    let timer;
+    const follow = () => {
+      if (!panel.isOpen || dirty) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (panel.isOpen && !dirty) refresh();
+      }, 150);
+    };
+    manager2.addListener({ curveAdded: follow, curveChanged: follow, curveRemoved: follow, currentCurveChanged: follow, viewChanged: follow });
+    panel.onShow = () => {
+      if (!dirty) refresh();
+    };
+    refresh();
+    return { refresh, loadText };
+  }
+
+  // src/ui/help.ts
+  function setupHelpPanel(panel) {
+    panel.body.append(
+      h("p", {}, "Welcome to Curves..."),
+      h("p", {}, "Curves is a project to visualize and animate some mathematical functions."),
+      h("p", {}, "To show a new curve press Add and select a curve family."),
+      h("h4", {}, "Graph window"),
+      h(
+        "ul",
+        {},
+        h("li", {}, "Mouse wheel: zoom around the pointer"),
+        h("li", {}, "Drag: move the view"),
+        h("li", {}, "Double click: back to the start view")
+      ),
+      h("h4", {}, "Panels"),
+      h(
+        "ul",
+        {},
+        h("li", {}, "Add: new curve with live preview"),
+        h("li", {}, "\u2026: name, colour, line size, factors and x areas of the current curve"),
+        h("li", {}, "Props: line size of all curves, grid, scale"),
+        h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),
+        h("li", {}, "Open / Save: curve sets as JSON files; Samples: ready-made sets"),
+        h("li", {}, "Drag a panel by its title bar; positions are remembered")
+      ),
+      h("p", { class: "dim" }, "Have fun...  (C) by NG MMXV")
+    );
+  }
+
+  // src/ui/managerprops.ts
+  init_core();
+  function setupManagerPanel(panel, manager2, stage2) {
+    const lineSize = h("select", { title: "Line size of all curves" }, ...[1, 2, 3, 4, 5].map((n) => h("option", { value: String(n) }, String(n))));
+    lineSize.addEventListener("change", () => manager2.setAllLineSize(Number(lineSize.value)));
+    const grid = h("input", { type: "checkbox", id: "mgrGrid" });
+    const alt = h("input", { type: "checkbox", id: "mgrAlt" });
+    const onGrid = () => stage2.setGrid(grid.checked, alt.checked);
+    grid.addEventListener("change", onGrid);
+    alt.addEventListener("change", onGrid);
+    const scale = h(
+      "select",
+      { title: "Scale: units per pixel" },
+      ...SCALE_PRESETS.map((s) => h("option", { value: String(s) }, `${s}  (${1 / s} px per unit)`)),
+      h("option", { value: "custom", disabled: true }, "custom")
+    );
+    scale.addEventListener("change", () => {
+      if (scale.value !== "custom") manager2.setScale(Number(scale.value));
+    });
+    function sync() {
+      const g = stage2.getGrid();
+      grid.checked = g.show;
+      alt.checked = g.alt;
+      const v = manager2.view;
+      const preset = SCALE_PRESETS.find((s) => Math.abs(v.scale - s) < 1e-9 * s);
+      scale.value = preset === void 0 ? "custom" : String(preset);
+      const size = String(manager2.allLineSize);
+      if (Array.from(lineSize.options).some((o) => o.value === size)) lineSize.value = size;
+    }
+    panel.body.append(
+      h("div", { class: "field" }, h("label", {}, "Line size"), lineSize),
+      h("div", { class: "field" }, h("label", { for: "mgrGrid" }, "Grid"), grid),
+      h("div", { class: "field" }, h("label", { for: "mgrAlt" }, "Alternate grid colour"), alt),
+      h("div", { class: "field" }, h("label", {}, "Scale"), scale),
+      h("div", { class: "buttons" }, h("button", { onclick: () => manager2.resetView(), title: "Back to the start view (also double click)" }, "Reset view"))
+    );
+    manager2.addListener({ viewChanged: sync, curveChanged: sync });
+    stage2.onGridChange(sync);
+    panel.onShow = sync;
+    sync();
+  }
+
+  // src/ui/panels.ts
+  var Panel = class {
+    id;
+    el;
+    body;
+    spec;
+    x = 0;
+    y = 0;
+    opened = false;
+    placed = false;
+    onShow;
+    onHide;
+    host;
+    constructor(spec, host2) {
+      this.spec = spec;
+      this.id = spec.id;
+      this.host = host2;
+      this.body = h("div", { class: "panel-body" });
+      const close = h("button", { class: "panel-close", title: "Close", onclick: () => this.hide() }, "\xD7");
+      const title = h("div", { class: "panel-title" }, h("span", {}, spec.title), close);
+      this.el = h("div", { class: "panel", style: { width: `${spec.width}px`, display: "none" }, dataset: { panel: spec.id } }, title, this.body);
+      this.el.addEventListener("pointerdown", () => host2.bringToFront(this));
+      let drag = null;
+      title.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button") || e.button !== 0) return;
+        drag = { id: e.pointerId, px: e.clientX, py: e.clientY };
+        title.setPointerCapture(e.pointerId);
+        title.classList.add("dragging");
+      });
+      title.addEventListener("pointermove", (e) => {
+        if (!drag || drag.id !== e.pointerId) return;
+        this.moveTo(this.x + e.clientX - drag.px, this.y + e.clientY - drag.py);
+        drag.px = e.clientX;
+        drag.py = e.clientY;
+      });
+      const end = (e) => {
+        if (drag && drag.id === e.pointerId) {
+          drag = null;
+          title.classList.remove("dragging");
+          host2.changed();
+        }
+      };
+      title.addEventListener("pointerup", end);
+      title.addEventListener("pointercancel", end);
+    }
+    get isOpen() {
+      return this.opened;
+    }
+    /** Default position unless a saved one was applied. */
+    place() {
+      if (this.placed) return;
+      const w = this.host.container.clientWidth;
+      this.x = this.spec.anchor === "left" ? this.spec.x : w - this.spec.width - this.spec.x;
+      this.y = this.spec.y;
+      this.placed = true;
+      this.moveTo(this.x, this.y, false);
+    }
+    setPosition(x, y) {
+      this.placed = true;
+      this.moveTo(x, y, false);
+    }
+    moveTo(x, y, clampIt = true) {
+      const cw = this.host.container.clientWidth;
+      const ch = this.host.container.clientHeight;
+      if (clampIt || cw > 0) {
+        x = Math.min(Math.max(x, 80 - this.spec.width), Math.max(80 - this.spec.width, cw - 80));
+        y = Math.min(Math.max(y, 0), Math.max(0, ch - 30));
+      }
+      this.x = x;
+      this.y = y;
+      this.el.style.left = `${x}px`;
+      this.el.style.top = `${y}px`;
+      if (ch > 0) this.el.style.maxHeight = `${Math.max(120, ch - y - 8)}px`;
+    }
+    show() {
+      if (this.opened) {
+        this.host.bringToFront(this);
+        return;
+      }
+      this.opened = true;
+      this.place();
+      this.el.style.display = "";
+      this.host.bringToFront(this);
+      this.onShow?.();
+      this.host.changed();
+    }
+    hide() {
+      if (!this.opened) return;
+      this.opened = false;
+      this.el.style.display = "none";
+      this.onHide?.();
+      this.host.changed();
+    }
+    toggle() {
+      if (this.opened) this.hide();
+      else this.show();
+    }
+  };
+  var PanelHost = class {
+    container;
+    panels = [];
+    z = 10;
+    /** Called after a panel moved, opened or closed. */
+    onLayoutChange;
+    quiet = false;
+    constructor(container) {
+      this.container = container;
+      new ResizeObserver(() => this.clampAll()).observe(container);
+    }
+    add(spec) {
+      const p = new Panel(spec, this);
+      this.panels.push(p);
+      this.container.appendChild(p.el);
+      return p;
+    }
+    get(id) {
+      const p = this.panels.find((q) => q.id === id);
+      if (!p) throw new Error(`no panel ${id}`);
+      return p;
+    }
+    bringToFront(p) {
+      p.el.style.zIndex = String(++this.z);
+    }
+    changed() {
+      if (!this.quiet) this.onLayoutChange?.();
+    }
+    clampAll() {
+      for (const p of this.panels) if (p.isOpen) p.moveTo(p.x, p.y);
+    }
+    layout() {
+      const out = {};
+      for (const p of this.panels) out[p.id] = { x: p.x, y: p.y, open: p.isOpen };
+      return out;
+    }
+    /** Applies saved positions and open states without triggering a save. */
+    applyLayout(layout) {
+      this.quiet = true;
+      try {
+        for (const p of this.panels) {
+          const l = layout[p.id];
+          if (!l) continue;
+          p.setPosition(l.x, l.y);
+          if (l.open) p.show();
+          else p.hide();
+        }
+      } finally {
+        this.quiet = false;
+      }
+    }
+  };
+
+  // src/ui/storage.ts
+  init_core();
+  var LS_KEY = "curves.settings";
+  var TIMEOUT_MS = 1e4;
+  function withTimeout(p, ms) {
+    return new Promise((resolve) => {
+      const t = setTimeout(() => resolve(null), ms);
+      p.then(
+        (v) => {
+          clearTimeout(t);
+          resolve(v);
+        },
+        () => {
+          clearTimeout(t);
+          resolve(null);
+        }
+      );
+    });
+  }
+  function api2() {
+    const c2 = window.claude;
+    return c2 && typeof c2.use === "function" ? c2 : void 0;
+  }
+  async function privateDoc(name) {
+    const a = api2();
+    if (!a) return null;
+    try {
+      const [db, user] = await withTimeout(Promise.all([a.use("db"), a.use("user")]), TIMEOUT_MS) ?? [null, null];
+      const d = db;
+      const u = user;
+      if (!d || !u) return null;
+      const id = await withTimeout(u.id(), TIMEOUT_MS);
+      if (!id) return null;
+      return d.doc(`data/users/${id}/${name}`);
+    } catch {
+      return null;
+    }
+  }
+  var SettingsStore = class {
+    doc = null;
+    loaded = false;
+    lastSaved = "";
+    timer;
+    pending = null;
+    writing = Promise.resolve();
+    /** Reads the saved settings. Saving only starts after this has finished. */
+    async load() {
+      let result = null;
+      this.doc = await privateDoc("settings");
+      if (this.doc) {
+        const snap = await withTimeout(this.doc.get(), TIMEOUT_MS);
+        if (snap && snap.exists) result = parseSettings(snap.data());
+      }
+      if (!result) {
+        try {
+          const raw = localStorage.getItem(LS_KEY);
+          if (raw) result = parseSettings(JSON.parse(raw));
+        } catch {
+        }
+      }
+      this.loaded = true;
+      if (result) this.lastSaved = JSON.stringify(result);
+      return result;
+    }
+    /** Saves after a short pause, only when something changed. */
+    save(s) {
+      if (!this.loaded) return;
+      this.pending = s;
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.flush(), 600);
+    }
+    flush() {
+      clearTimeout(this.timer);
+      const s = this.pending;
+      this.pending = null;
+      if (!s || !this.loaded) return;
+      const json = JSON.stringify(s);
+      if (json === this.lastSaved) return;
+      this.lastSaved = json;
+      try {
+        localStorage.setItem(LS_KEY, json);
+      } catch {
+      }
+      const doc = this.doc;
+      if (doc) {
+        this.writing = this.writing.then(() => doc.set(s)).catch(() => void 0);
+      }
+    }
+  };
+
+  // src/ui/stage.ts
+  init_core();
   function readTheme() {
     const cs = getComputedStyle(document.documentElement);
     const g = (n) => cs.getPropertyValue(n).trim();
@@ -504,146 +1969,149 @@ body { display: flex; flex-direction: column; background: var(--page); color: va
       pill: g("--pill")
     };
   }
-  var dirty = { grid: true, curves: true, top: true };
-  var scheduled = false;
-  function invalidate(what = { grid: true, curves: true, top: true }) {
-    Object.assign(dirty, what);
-    if (!scheduled) {
-      scheduled = true;
-      requestAnimationFrame(frame);
+  function formatScale(v) {
+    return Number(v.toPrecision(3)).toString();
+  }
+  function createStage(manager2, stageEl, layerGrid, layerCurves, layerTop) {
+    let theme = readTheme();
+    let mouse = null;
+    let dpr = window.devicePixelRatio || 1;
+    let preview = null;
+    const grid = { show: true, alt: false };
+    const gridListeners = [];
+    const dirty = { grid: true, curves: true, top: true };
+    let scheduled = false;
+    function invalidate(what = { grid: true, curves: true, top: true }) {
+      Object.assign(dirty, what);
+      if (!scheduled) {
+        scheduled = true;
+        requestAnimationFrame(frame);
+      }
     }
-  }
-  function frame() {
-    scheduled = false;
-    if (window.devicePixelRatio !== dpr) applySize();
-    if (dirty.grid) drawGrid();
-    if (dirty.curves) drawCurves();
-    if (dirty.top) drawTop();
-    dirty.grid = dirty.curves = dirty.top = false;
-  }
-  function context(canvas) {
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("no 2d canvas");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return ctx;
-  }
-  function applySize() {
-    dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.floor(stage.clientWidth));
-    const h = Math.max(1, Math.floor(stage.clientHeight));
-    for (const c of [layerGrid, layerCurves, layerTop]) {
-      c.width = Math.round(w * dpr);
-      c.height = Math.round(h * dpr);
+    function frame() {
+      scheduled = false;
+      if (window.devicePixelRatio !== dpr) applySize();
+      if (dirty.grid) drawGrid();
+      if (dirty.curves) drawCurves();
+      if (dirty.top) drawTop();
+      dirty.grid = dirty.curves = dirty.top = false;
     }
-    manager.view.resize(w, h);
-    invalidate();
-  }
-  function drawGrid() {
-    const view = manager.view;
-    const { width: w, height: h } = view;
-    const ctx = context(layerGrid);
-    ctx.fillStyle = theme.bg;
-    ctx.fillRect(0, 0, w, h);
-    const xt = axisTicks(view.xMin, view.xMax, view.pxPerUnit);
-    const yt = axisTicks(view.yMin, view.yMax, view.pxPerUnit);
-    const crisp = (v) => Math.round(v) + 0.5;
-    if (state.showGrid) {
-      const lines = (color, pick) => {
-        ctx.beginPath();
+    function context(canvas) {
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("no 2d canvas");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return ctx;
+    }
+    function applySize() {
+      dpr = window.devicePixelRatio || 1;
+      const w = Math.max(1, Math.floor(stageEl.clientWidth));
+      const h2 = Math.max(1, Math.floor(stageEl.clientHeight));
+      for (const c2 of [layerGrid, layerCurves, layerTop]) {
+        c2.width = Math.round(w * dpr);
+        c2.height = Math.round(h2 * dpr);
+      }
+      manager2.view.resize(w, h2);
+      invalidate();
+    }
+    function drawGrid() {
+      const view = manager2.view;
+      const { width: w, height: h2 } = view;
+      const ctx = context(layerGrid);
+      ctx.fillStyle = theme.bg;
+      ctx.fillRect(0, 0, w, h2);
+      const xt = axisTicks(view.xMin, view.xMax, view.pxPerUnit);
+      const yt = axisTicks(view.yMin, view.yMax, view.pxPerUnit);
+      const crisp = (v) => Math.round(v) + 0.5;
+      if (grid.show) {
+        const lines = (color, pick) => {
+          ctx.beginPath();
+          for (const t of xt.ticks) {
+            if (!pick(t.n)) continue;
+            const px = crisp(view.toPixel(t.value, 0).x);
+            ctx.moveTo(px, 0);
+            ctx.lineTo(px, h2);
+          }
+          for (const t of yt.ticks) {
+            if (!pick(t.n)) continue;
+            const py = crisp(view.toPixel(0, t.value).y);
+            ctx.moveTo(0, py);
+            ctx.lineTo(w, py);
+          }
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        };
+        if (grid.alt) {
+          lines(theme.grid2, (n) => n % 2 !== 0);
+          lines(theme.grid, (n) => n % 2 === 0);
+        } else {
+          lines(theme.grid, () => true);
+        }
+      }
+      const origin = view.toPixel(0, 0);
+      const xAxisVisible = origin.y >= 0 && origin.y <= h2;
+      const yAxisVisible = origin.x >= 0 && origin.x <= w;
+      ctx.strokeStyle = theme.axis;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (xAxisVisible) {
+        ctx.moveTo(0, crisp(origin.y));
+        ctx.lineTo(w, crisp(origin.y));
+      }
+      if (yAxisVisible) {
+        ctx.moveTo(crisp(origin.x), 0);
+        ctx.lineTo(crisp(origin.x), h2);
+      }
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (xAxisVisible) {
+        const y = crisp(origin.y);
         for (const t of xt.ticks) {
-          if (!pick(t.n)) continue;
           const px = crisp(view.toPixel(t.value, 0).x);
-          ctx.moveTo(px, 0);
-          ctx.lineTo(px, h);
+          ctx.moveTo(px, y);
+          ctx.lineTo(px, y - (t.long ? 6 : 3));
         }
+      }
+      if (yAxisVisible) {
+        const x = crisp(origin.x);
         for (const t of yt.ticks) {
-          if (!pick(t.n)) continue;
           const py = crisp(view.toPixel(0, t.value).y);
-          ctx.moveTo(0, py);
-          ctx.lineTo(w, py);
+          ctx.moveTo(x, py);
+          ctx.lineTo(x + (t.long ? 6 : 3), py);
         }
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
-        ctx.stroke();
+      }
+      ctx.stroke();
+      ctx.font = "11px system-ui, -apple-system, 'Segoe UI', sans-serif";
+      ctx.lineJoin = "round";
+      const label = (text, x, y, align) => {
+        ctx.textAlign = align;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = theme.bg;
+        ctx.strokeText(text, x, y);
+        ctx.fillStyle = theme.textDim;
+        ctx.fillText(text, x, y);
       };
-      if (state.altGrid) {
-        lines(theme.grid2, (n) => n % 2 !== 0);
-        lines(theme.grid, (n) => n % 2 === 0);
-      } else {
-        lines(theme.grid, () => true);
-      }
-    }
-    const origin = view.toPixel(0, 0);
-    const xAxisVisible = origin.y >= 0 && origin.y <= h;
-    const yAxisVisible = origin.x >= 0 && origin.x <= w;
-    ctx.strokeStyle = theme.axis;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    if (xAxisVisible) {
-      ctx.moveTo(0, crisp(origin.y));
-      ctx.lineTo(w, crisp(origin.y));
-    }
-    if (yAxisVisible) {
-      ctx.moveTo(crisp(origin.x), 0);
-      ctx.lineTo(crisp(origin.x), h);
-    }
-    ctx.stroke();
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    if (xAxisVisible) {
-      const y = crisp(origin.y);
+      ctx.textBaseline = "alphabetic";
+      const baseY = xAxisVisible ? origin.y : origin.y < 0 ? 0 : h2;
+      const labelY = baseY <= h2 - 18 ? baseY + 14 : baseY - 8;
       for (const t of xt.ticks) {
-        const px = crisp(view.toPixel(t.value, 0).x);
-        ctx.moveTo(px, y);
-        ctx.lineTo(px, y - (t.long ? 6 : 3));
+        if (!t.labeled) continue;
+        const px = view.toPixel(t.value, 0).x;
+        if (px < 8 || px > w - 8) continue;
+        label(formatTick(t.value, xt.step), px, labelY, "center");
       }
-    }
-    if (yAxisVisible) {
-      const x = crisp(origin.x);
+      const baseX = yAxisVisible ? origin.x : origin.x < 0 ? 0 : w;
+      const left = baseX >= 44;
       for (const t of yt.ticks) {
-        const py = crisp(view.toPixel(0, t.value).y);
-        ctx.moveTo(x, py);
-        ctx.lineTo(x + (t.long ? 6 : 3), py);
+        if (!t.labeled || t.value === 0) continue;
+        const py = view.toPixel(0, t.value).y;
+        if (py < 8 || py > h2 - 8) continue;
+        label(formatTick(t.value, yt.step), left ? baseX - 8 : baseX + 10, py + 4, left ? "right" : "left");
       }
     }
-    ctx.stroke();
-    ctx.font = "11px system-ui, -apple-system, 'Segoe UI', sans-serif";
-    ctx.lineJoin = "round";
-    const label = (text, x, y, align) => {
-      ctx.textAlign = align;
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = theme.bg;
-      ctx.strokeText(text, x, y);
-      ctx.fillStyle = theme.textDim;
-      ctx.fillText(text, x, y);
-    };
-    ctx.textBaseline = "alphabetic";
-    const baseY = xAxisVisible ? origin.y : origin.y < 0 ? 0 : h;
-    const labelY = baseY <= h - 18 ? baseY + 14 : baseY - 8;
-    for (const t of xt.ticks) {
-      if (!t.labeled) continue;
-      const px = view.toPixel(t.value, 0).x;
-      if (px < 8 || px > w - 8) continue;
-      label(formatTick(t.value, xt.step), px, labelY, "center");
-    }
-    const baseX = yAxisVisible ? origin.x : origin.x < 0 ? 0 : w;
-    const left = baseX >= 44;
-    for (const t of yt.ticks) {
-      if (!t.labeled || t.value === 0) continue;
-      const py = view.toPixel(0, t.value).y;
-      if (py < 8 || py > h - 8) continue;
-      label(formatTick(t.value, yt.step), left ? baseX - 8 : baseX + 10, py + 4, left ? "right" : "left");
-    }
-  }
-  function drawCurves() {
-    const view = manager.view;
-    const ctx = context(layerCurves);
-    ctx.clearRect(0, 0, view.width, view.height);
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    for (const curve of manager.all) {
-      ctx.strokeStyle = resolveColor(curve.color, theme.dark);
-      ctx.lineWidth = curve.lineSize;
+    function strokeCurve(ctx, curve) {
+      const view = manager2.view;
       for (const seg of sampleCurve(curve, view)) {
         ctx.beginPath();
         seg.forEach((p, i) => {
@@ -654,151 +2122,178 @@ body { display: flex; flex-direction: column; background: var(--page); color: va
         ctx.stroke();
       }
     }
-  }
-  function drawTop() {
-    const view = manager.view;
-    const { width: w, height: h } = view;
-    const ctx = context(layerTop);
-    ctx.clearRect(0, 0, w, h);
-    ctx.font = "12px system-ui, -apple-system, 'Segoe UI', sans-serif";
-    ctx.textBaseline = "middle";
-    const pill = (text, right, y) => {
-      const tw = ctx.measureText(text).width;
-      const bw = tw + 14;
-      const x = right ? w - 8 - bw : 8;
-      ctx.fillStyle = theme.pill;
-      ctx.beginPath();
-      ctx.roundRect(x, y - 11, bw, 22, 5);
-      ctx.fill();
-      ctx.fillStyle = theme.text;
-      ctx.textAlign = "left";
-      ctx.fillText(text, x + 7, y);
-    };
-    const ppu = view.pxPerUnit;
-    const scaleText = `Scale ${formatScale(view.scale)}  \xB7  ${formatScale(ppu)} px per unit`;
-    pill(scaleText, false, h - 19);
-    if (mouse) {
-      const u = view.toUnit(mouse.x, mouse.y);
-      const d = positionDecimals(ppu);
-      pill(`Position ${u.x.toFixed(d)} / ${u.y.toFixed(d)}`, true, h - 19);
+    function drawCurves() {
+      const view = manager2.view;
+      const ctx = context(layerCurves);
+      ctx.clearRect(0, 0, view.width, view.height);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      for (const curve of manager2.all) {
+        ctx.strokeStyle = resolveColor(curve.color, theme.dark);
+        ctx.lineWidth = curve.lineSize;
+        strokeCurve(ctx, curve);
+      }
+      if (preview) {
+        ctx.strokeStyle = resolveColor(preview.color, theme.dark);
+        ctx.lineWidth = Math.max(2, preview.lineSize);
+        ctx.setLineDash([8, 6]);
+        strokeCurve(ctx, preview);
+        ctx.setLineDash([]);
+      }
     }
-    if (manager.all.length === 0) {
-      ctx.fillStyle = theme.textDim;
-      ctx.textAlign = "center";
-      ctx.font = "14px system-ui, -apple-system, 'Segoe UI', sans-serif";
-      ctx.fillText("No curves yet. Add one with + Line, + Parabola or + Cubic.", w / 2, h / 2 - 40);
+    function drawTop() {
+      const view = manager2.view;
+      const { width: w, height: h2 } = view;
+      const ctx = context(layerTop);
+      ctx.clearRect(0, 0, w, h2);
+      ctx.font = "12px system-ui, -apple-system, 'Segoe UI', sans-serif";
+      ctx.textBaseline = "middle";
+      const pill = (text, right, y) => {
+        const bw = ctx.measureText(text).width + 14;
+        const x = right ? w - 8 - bw : 8;
+        ctx.fillStyle = theme.pill;
+        ctx.beginPath();
+        ctx.roundRect(x, y - 11, bw, 22, 5);
+        ctx.fill();
+        ctx.fillStyle = theme.text;
+        ctx.textAlign = "left";
+        ctx.fillText(text, x + 7, y);
+      };
+      const ppu = view.pxPerUnit;
+      pill(`Scale ${formatScale(view.scale)}  \xB7  ${formatScale(ppu)} px per unit`, false, h2 - 19);
+      if (mouse) {
+        const u = view.toUnit(mouse.x, mouse.y);
+        const d = positionDecimals(ppu);
+        pill(`Position ${u.x.toFixed(d)} / ${u.y.toFixed(d)}`, true, h2 - 19);
+      }
+      if (manager2.all.length === 0 && !preview) {
+        ctx.fillStyle = theme.textDim;
+        ctx.textAlign = "center";
+        ctx.font = "14px system-ui, -apple-system, 'Segoe UI', sans-serif";
+        ctx.fillText("No curves yet. Use Add, or open a sample.", w / 2, h2 / 2 + 60);
+      }
     }
-  }
-  function formatScale(v) {
-    if (v >= 100 || v < 0.01) return Number(v.toPrecision(3)).toString();
-    return Number(v.toPrecision(3)).toString();
-  }
-  function local(e) {
-    const r = layerTop.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  }
-  var dragging = null;
-  layerTop.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    const p = local(e);
-    dragging = { id: e.pointerId, x: p.x, y: p.y };
-    layerTop.setPointerCapture(e.pointerId);
-    layerTop.classList.add("dragging");
-  });
-  layerTop.addEventListener("pointermove", (e) => {
-    const p = local(e);
-    mouse = p;
-    if (dragging && dragging.id === e.pointerId) {
-      manager.panBy(p.x - dragging.x, p.y - dragging.y);
-      dragging.x = p.x;
-      dragging.y = p.y;
-    } else {
-      invalidate({ top: true });
+    function local(e) {
+      const r = layerTop.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
     }
-  });
-  function endDrag(e) {
-    if (dragging && dragging.id === e.pointerId) {
-      dragging = null;
-      layerTop.classList.remove("dragging");
-    }
-  }
-  layerTop.addEventListener("pointerup", endDrag);
-  layerTop.addEventListener("pointercancel", endDrag);
-  layerTop.addEventListener("pointerleave", () => {
-    if (!dragging) {
-      mouse = null;
-      invalidate({ top: true });
-    }
-  });
-  layerTop.addEventListener(
-    "wheel",
-    (e) => {
-      e.preventDefault();
+    let dragging = null;
+    layerTop.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const p = local(e);
+      dragging = { id: e.pointerId, x: p.x, y: p.y };
+      layerTop.setPointerCapture(e.pointerId);
+      layerTop.classList.add("dragging");
+    });
+    layerTop.addEventListener("pointermove", (e) => {
       const p = local(e);
       mouse = p;
-      const k = e.deltaMode === 1 ? 0.05 : 15e-4;
-      manager.zoomAt(p.x, p.y, Math.exp(-e.deltaY * k));
-    },
-    { passive: false }
-  );
-  layerTop.addEventListener("dblclick", () => manager.resetView());
-  var samples = [
-    { def: poly1, params: [{ a: 1, b: 0 }, { a: -0.5, b: 2 }, { a: 2, b: -3 }] },
-    { def: poly2, params: [{ a: 0.5, b: 0, c: -2 }, { a: -0.25, b: 1, c: 3 }, { a: 1, b: -2, c: 0 }] },
-    { def: poly3, params: [{ a: 0.2, b: 0, c: -2, d: 0 }, { a: -0.1, b: 0.5, c: 1, d: -1 }, { a: 0.3, b: -1, c: -1, d: 2 }] }
-  ];
-  var counters = [0, 0, 0];
-  function addSample(i) {
-    const s = samples[i];
-    manager.addCurve(s.def, void 0, s.params[counters[i] % s.params.length]);
-    counters[i]++;
-  }
-  $("btnLine").addEventListener("click", () => addSample(0));
-  $("btnParabola").addEventListener("click", () => addSample(1));
-  $("btnCubic").addEventListener("click", () => addSample(2));
-  $("btnRemove").addEventListener("click", () => manager.removeCurrentCurve());
-  $("btnReset").addEventListener("click", () => manager.resetView());
-  $("chkGrid").addEventListener("change", (e) => {
-    state.showGrid = e.target.checked;
-    invalidate({ grid: true });
-  });
-  $("chkAlt").addEventListener("change", (e) => {
-    state.altGrid = e.target.checked;
-    invalidate({ grid: true });
-  });
-  var selScale = $("selScale");
-  selScale.addEventListener("change", () => {
-    if (selScale.value !== "custom") manager.setScale(Number(selScale.value));
-  });
-  function syncToolbar(view) {
-    const preset = SCALE_PRESETS.find((s) => Math.abs(view.scale - s) < 1e-9 * s);
-    selScale.value = preset === void 0 ? "custom" : String(preset);
-    const n = manager.all.length;
-    $("lblCount").textContent = `${n} curve${n === 1 ? "" : "s"}`;
-  }
-  manager.addListener({
-    curveAdded: () => {
-      syncToolbar(manager.view);
-      invalidate({ curves: true, top: true });
-    },
-    curveChanged: () => invalidate({ curves: true }),
-    curveRemoved: () => {
-      syncToolbar(manager.view);
-      invalidate({ curves: true, top: true });
-    },
-    viewChanged: (v) => {
-      syncToolbar(v);
+      if (dragging && dragging.id === e.pointerId) {
+        manager2.panBy(p.x - dragging.x, p.y - dragging.y);
+        dragging.x = p.x;
+        dragging.y = p.y;
+      } else {
+        invalidate({ top: true });
+      }
+    });
+    const endDrag = (e) => {
+      if (dragging && dragging.id === e.pointerId) {
+        dragging = null;
+        layerTop.classList.remove("dragging");
+      }
+    };
+    layerTop.addEventListener("pointerup", endDrag);
+    layerTop.addEventListener("pointercancel", endDrag);
+    layerTop.addEventListener("pointerleave", () => {
+      if (!dragging) {
+        mouse = null;
+        invalidate({ top: true });
+      }
+    });
+    layerTop.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const p = local(e);
+        mouse = p;
+        const k = e.deltaMode === 1 ? 0.05 : 15e-4;
+        manager2.zoomAt(p.x, p.y, Math.exp(-e.deltaY * k));
+      },
+      { passive: false }
+    );
+    layerTop.addEventListener("dblclick", () => manager2.resetView());
+    manager2.addListener({
+      curveAdded: () => invalidate({ curves: true, top: true }),
+      curveChanged: () => invalidate({ curves: true }),
+      curveRemoved: () => invalidate({ curves: true, top: true }),
+      viewChanged: () => invalidate()
+    });
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+      theme = readTheme();
       invalidate();
+    });
+    new ResizeObserver(() => applySize()).observe(stageEl);
+    applySize();
+    return {
+      invalidate: () => invalidate(),
+      setPreview(curve) {
+        preview = curve;
+        invalidate({ curves: true, top: true });
+      },
+      getGrid: () => ({ ...grid }),
+      setGrid(show, alt) {
+        if (grid.show === show && grid.alt === alt) return;
+        grid.show = show;
+        grid.alt = alt;
+        invalidate({ grid: true });
+        for (const cb of gridListeners) cb();
+      },
+      onGridChange: (cb) => gridListeners.push(cb)
+    };
+  }
+
+  // src/ui.ts
+  var $ = (id) => {
+    const el = document.getElementById(id);
+    if (!el) throw new Error(`missing #${id}`);
+    return el;
+  };
+  var manager = new CurveManager();
+  var stage = createStage(manager, $("stage"), $("layerGrid"), $("layerCurves"), $("layerTop"));
+  var host = new PanelHost($("panels"));
+  host.add({ id: "control", title: "Curves", width: 830, anchor: "left", x: 12, y: 12 });
+  host.add({ id: "add", title: "Add curve", width: 300, anchor: "left", x: 12, y: 120 });
+  host.add({ id: "curve", title: "Curve", width: 300, anchor: "right", x: 12, y: 12 });
+  host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 360 });
+  host.add({ id: "editor", title: "Editor", width: 560, anchor: "left", x: 330, y: 120 });
+  host.add({ id: "help", title: "Help", width: 340, anchor: "left", x: 12, y: 120 });
+  setupAddPanel(host.get("add"), manager, stage);
+  setupCurvePanel(host.get("curve"), manager);
+  setupManagerPanel(host.get("manager"), manager, stage);
+  setupHelpPanel(host.get("help"));
+  var editor = setupEditor(host.get("editor"), manager);
+  setupControl(host, manager, editor);
+  var store = new SettingsStore();
+  var snapshot = () => ({ layout: host.layout(), grid: stage.getGrid() });
+  host.onLayoutChange = () => store.save(snapshot());
+  stage.onGridChange(() => store.save(snapshot()));
+  addEventListener("pagehide", () => store.flush());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") store.flush();
+  });
+  host.get("control").show();
+  void store.load().then((s) => {
+    const settings = s ?? defaultSettings();
+    stage.setGrid(settings.grid.show, settings.grid.alt);
+    host.applyLayout(settings.layout);
+    host.get("control").show();
+    if (manager.all.length === 0 && !s) {
+      manager.addCurve(poly2, "Parabola");
+      manager.addCurve(poly1, "Line", { a: 0.5, b: 1 });
     }
+    document.documentElement.dataset.ready = "1";
   });
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    theme = readTheme();
-    invalidate();
-  });
-  new ResizeObserver(() => applySize()).observe(stage);
-  applySize();
-  syncToolbar(manager.view);
-  window.__curves = { manager, state, invalidate };
+  window.__curves = { manager, stage, host, editor, store };
 })();
 
 </script>

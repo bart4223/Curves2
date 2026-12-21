@@ -1,5 +1,7 @@
 // CurveManager: curves, current curve, line size, view and events (old: CurveManager + CurveEventListener).
 import { Curve } from "./curve.ts";
+import type { Area } from "./params.ts";
+import { normalizeAreas } from "./params.ts";
 import type { CurveDefinition } from "./definition.ts";
 import { nextColor, isValidColor } from "./palette.ts";
 import { View } from "./view.ts";
@@ -48,6 +50,16 @@ export class CurveManager {
 
   get allLineSize(): number {
     return this.lineSize;
+  }
+
+  /** Name the next added curve gets when none is given. */
+  get nextName(): string {
+    return `Curve${this.counter + 1}`;
+  }
+
+  /** Colour the next added curve will get (for the preview in the Add panel). */
+  get nextColor(): string {
+    return nextColor(this.added);
   }
 
   getById(id: string): Curve | undefined {
@@ -125,6 +137,14 @@ export class CurveManager {
     }
   }
 
+  /** Replaces the definition areas of x; at least one valid area is needed. */
+  setCurveAreas(curve: Curve, areas: Area[]): void {
+    const clean = normalizeAreas(areas);
+    if (clean.length === 0) throw new Error("a curve needs at least one valid area");
+    curve.areas = clean;
+    this.emit((l) => l.curveChanged?.(curve));
+  }
+
   setCurveParam(curve: Curve, name: string, value: number): number {
     const v = curve.setParam(name, value);
     this.emit((l) => l.curveChanged?.(curve));
@@ -134,6 +154,15 @@ export class CurveManager {
   /** Old "Scale": units per pixel (0.1, 1, 10 in the old toolbox). */
   setScale(scale: number): void {
     this.view.setScale(scale);
+    this.emit((l) => l.viewChanged?.(this.view));
+  }
+
+  /** Sets centre and zoom in one step (used when a curve set is loaded). */
+  setView(cx: number, cy: number, pxPerUnit: number): void {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !(pxPerUnit > 0)) throw new Error("invalid view");
+    this.view.cx = cx;
+    this.view.cy = cy;
+    this.view.setScale(1 / pxPerUnit);
     this.emit((l) => l.viewChanged?.(this.view));
   }
 
