@@ -5,8 +5,10 @@
   "type": "module",
   "description": "Curves - visualize and animate mathematical functions",
   "scripts": {
+    "build": "node build.mjs",
     "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "browser": "python3 tools/check_phase2.py"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

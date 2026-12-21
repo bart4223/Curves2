@@ -43,12 +43,14 @@ Author: Bart4223
 README.md
 ToDo.md
 package.json, tsconfig.json
-src/core/        params, definition, palette, curve, view, sampler, manager (commands follow in Phase 4)
+src/core/        params, definition, palette, curve, view, sampler, grid, manager (commands follow in Phase 4)
 src/ui.ts        panels, canvas, console
 src/page.html    page and styles
 test/*.test.ts   core tests
 dist/Curves.html built app
 wiki/            GIFs and wiki.md (Phase 6)
+build.mjs        esbuild: src/page.html + src/ui.ts -> dist/Curves.html
+tools/check_phase2.py  browser check (Phase 2)
 tools/make_gifs.py
 ```
 
@@ -66,6 +68,8 @@ tools/make_gifs.py
 npm install
 npm test        # node:test, core only
 npm run check   # tsc --noEmit
+npm run build   # writes dist/Curves.html
+npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 ```
 
 ## Version history
@@ -74,3 +78,4 @@ npm run check   # tsc --noEmit
 |---|---|
 | 2026-12-21 | Plan (Phase 0) |
 | 2026-12-21 | Core: definitions, curves, sampler, view, manager, 44 tests (Phase 1) |
+| 2026-12-21 | Graph window: layers, grid and axes, zoom, pan, dark mode, `dist/Curves.html` (Phase 2) |

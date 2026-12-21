@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curves</title>
+<meta name="claude:search" content="Curves draws mathematical functions on a coordinate grid: polynomial curves of degree one to three with zoom and pan. It is a rebuild of an old Java application, a graphing tool in the style of a function plotter, with light and dark mode.">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f2f2f2; --bar: #e4e4e4; --ink: #1d1d1d; --ink-dim: #666; --line: #c8c8c8;
+  --stage: #ffffff; --grid: #d6d6d6; --grid2: #ececec; --axis: #222222; --pill: rgba(255,255,255,0.85);
+  --btn: #f7f7f7; --btn-hover: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #161616; --bar: #262626; --ink: #e8e8e8; --ink-dim: #9a9a9a; --line: #3c3c3c;
+    --stage: #1b1b1b; --grid: #3a3a3a; --grid2: #2a2a2a; --axis: #e0e0e0; --pill: rgba(27,27,27,0.85);
+    --btn: #333333; --btn-hover: #3d3d3d;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; background: var(--page); color: var(--ink); font: 14px system-ui, -apple-system, "Segoe UI", sans-serif; }
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 12px; background: var(--bar); border-bottom: 1px solid var(--line); }
+#bar h1 { margin: 0 8px 0 0; font-size: 15px; font-weight: 600; }
+#bar .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+#bar button, #bar select { font: inherit; color: var(--ink); background: var(--btn); border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+#bar button:hover, #bar select:hover { background: var(--btn-hover); }
+#bar label { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); }
+#bar .note { margin-left: auto; color: var(--ink-dim); font-size: 12px; }
+</style>
+<header id="bar">
+  <h1>Curves</h1>
+  <button id="btnLine" title="Add a first degree polynomial">+ Line</button>
+  <button id="btnParabola" title="Add a second degree polynomial">+ Parabola</button>
+  <button id="btnCubic" title="Add a third degree polynomial">+ Cubic</button>
+  <button id="btnRemove" title="Remove the current curve">Remove</button>
+  <span class="sep"></span>
+  <label><input type="checkbox" id="chkGrid" checked> Grid</label>
+  <label><input type="checkbox" id="chkAlt"> Alternate grid colour</label>
+  <label>Scale <select id="selScale">
+    <option value="0.1">0.1 (10 px/unit)</option>
+    <option value="1">1 (1 px/unit)</option>
+    <option value="10">10 (0.1 px/unit)</option>
+    <option value="custom" disabled>custom</option>
+  </select></label>
+  <button id="btnReset" title="Back to the start view (also double click)">Reset view</button>
+  <span class="note" id="lblCount"></span>
+</header>
+<style>
+#stage { position: relative; flex: 1 1 auto; min-height: 120px; overflow: hidden; background: var(--stage); }
+#stage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+#layerTop { cursor: grab; touch-action: none; }
+#layerTop.dragging { cursor: grabbing; }
+</style>
+<main id="stage">
+  <canvas id="layerGrid"></canvas>
+  <canvas id="layerCurves"></canvas>
+  <canvas id="layerTop"></canvas>
+</main>
+<script>
+"use strict";
+(() => {
+  // src/core/params.ts
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+  function normalizeAreas(areas) {
+    const ok = areas.filter((a) => !Number.isNaN(a.min) && !Number.isNaN(a.max) && a.min <= a.max).map((a) => ({ min: a.min, max: a.max })).sort((p, q) => p.min - q.min);
+    const out = [];
+    for (const a of ok) {
+      const last = out[out.length - 1];
+      if (last && a.min <= last.max) last.max = Math.max(last.max, a.max);
+      else out.push(a);
+    }
+    return out;
+  }
+  function intersectAreas(areas, lo, hi) {
+    const out = [];
+    for (const a of areas) {
+      const min = Math.max(a.min, lo);
+      const max = Math.min(a.max, hi);
+      if (min <= max) out.push({ min, max });
+    }
+    return out;
+  }
+
+  // src/core/definition.ts
+  var UNBOUNDED = [{ min: -Infinity, max: Infinity }];
+  function factor(name, def, description = "") {
+    return { name, kind: "factor", description, min: -10, max: 10, default: def };
+  }
+  var X = { name: "x", kind: "x", description: "independent variable" };
+  var Y = { name: "y", kind: "y", description: "function value" };
+  var poly1 = {
+    id: "poly1",
+    name: "First Degree Polynomial Function",
+    description: "First degree polynomial function like y=ax+b",
+    formula: "y={a}x+{b}",
+    params: [X, Y, factor("a", 1), factor("b", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * v.x + v.b
+  };
+  var poly2 = {
+    id: "poly2",
+    name: "Second Degree Polynomial Function",
+    description: "Second degree polynomial function like y=ax^2+bx+c",
+    formula: "y={a}x^2+{b}x+{c}",
+    params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * v.x * v.x + v.b * v.x + v.c
+  };
+  var poly3 = {
+    id: "poly3",
+    name: "Third Degree Polynomial Function",
+    description: "Third degree polynomial function like y=ax^3+bx^2+cx+d",
+    formula: "y={a}x^3+{b}x^2+{c}x+{d}",
+    params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0), factor("d", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * v.x * v.x * v.x + v.b * v.x * v.x + v.c * v.x + v.d
+  };
+  function factorsOf(def) {
+    return def.params.filter((p) => p.kind === "factor");
+  }
+  function defaultValues(def) {
+    const out = {};
+    for (const p of factorsOf(def)) out[p.name] = p.default ?? 0;
+    return out;
+  }
+  function renderFormula(def, values) {
+    return def.formula.replace(/\{(\w+)\}/g, (m, name) => {
+      const v = values[name];
+      return v === void 0 ? m : v.toFixed(2);
+    });
+  }
+
+  // src/core/palette.ts
+  var palette = [
+    { name: "blue", light: "#1f5fbf", dark: "#6aa7ff" },
+    { name: "red", light: "#c62828", dark: "#ff7b72" },
+    { name: "green", light: "#2e7d32", dark: "#7ee787" },
+    { name: "orange", light: "#d9730d", dark: "#ffa657" },
+    { name: "purple", light: "#7b3fb8", dark: "#d2a8ff" },
+    { name: "teal", light: "#00796b", dark: "#56d4c4" },
+    { name: "pink", light: "#c2185b", dark: "#ff8fc0" },
+    { name: "gray", light: "#455a64", dark: "#b0bec5" }
+  ];
+  var HEX = /^#[0-9a-fA-F]{6}$/;
+  function isValidColor(c) {
+    return palette.some((p) => p.name === c) || HEX.test(c);
+  }
+  function resolveColor(c, dark) {
+    const p = palette.find((q) => q.name === c);
+    if (p) return dark ? p.dark : p.light;
+    return HEX.test(c) ? c : dark ? palette[0].dark : palette[0].light;
+  }
+  function nextColor(index) {
+    return palette[index % palette.length].name;
+  }
+
+  // src/core/curve.ts
+  var Curve = class {
+    id;
+    definition;
+    name;
+    color;
+    lineSize;
+    /** Definition areas for x of this curve (start as a copy of the definition's). */
+    areas;
+    values;
+    constructor(id, name, definition, color = "blue", lineSize = 1) {
+      this.id = id;
+      this.name = name;
+      this.definition = definition;
+      this.color = color;
+      this.lineSize = lineSize;
+      this.areas = normalizeAreas(definition.areas);
+      this.values = defaultValues(definition);
+    }
+    /** Copy of the factor values. */
+    get params() {
+      return { ...this.values };
+    }
+    getParam(name) {
+      const v = this.values[name];
+      if (v === void 0) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
+      return v;
+    }
+    /** Sets a factor, clamped to its range. Returns the stored value. */
+    setParam(name, value) {
+      const def = factorsOf(this.definition).find((p) => p.name === name);
+      if (!def) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
+      if (!Number.isFinite(value)) throw new Error(`Curve ${this.name}: factor "${name}" needs a finite number`);
+      const v = clamp(value, def.min ?? -Infinity, def.max ?? Infinity);
+      this.values[name] = v;
+      return v;
+    }
+    get formula() {
+      return renderFormula(this.definition, this.values);
+    }
+    get description() {
+      return this.definition.description;
+    }
+    /** y for one x. Outside the definition areas the result is NaN. */
+    valueAt(x) {
+      if (!this.areas.some((a) => x >= a.min && x <= a.max)) return NaN;
+      return this.definition.evaluate({ ...this.values, x });
+    }
+  };
+
+  // src/core/view.ts
+  var MIN_PX_PER_UNIT = 0.01;
+  var MAX_PX_PER_UNIT = 1e5;
+  var SCALE_PRESETS = [0.1, 1, 10];
+  var View = class _View {
+    cx = 0;
+    cy = 0;
+    pxPerUnit;
+    width;
+    height;
+    constructor(width = 800, height = 800, pxPerUnit = 40) {
+      this.width = width;
+      this.height = height;
+      this.pxPerUnit = clamp(pxPerUnit, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
+    }
+    /** Old style scale value (units per pixel). */
+    get scale() {
+      return 1 / this.pxPerUnit;
+    }
+    setScale(scale) {
+      if (!(scale > 0) || !Number.isFinite(scale)) throw new Error("scale must be a positive number");
+      this.pxPerUnit = clamp(1 / scale, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
+    }
+    resize(width, height) {
+      this.width = width;
+      this.height = height;
+    }
+    /** Screen pixel -> unit coordinates (y points up). */
+    toUnit(px, py) {
+      return {
+        x: this.cx + (px - this.width / 2) / this.pxPerUnit,
+        y: this.cy - (py - this.height / 2) / this.pxPerUnit
+      };
+    }
+    /** Unit coordinates -> screen pixel. */
+    toPixel(x, y) {
+      return {
+        x: this.width / 2 + (x - this.cx) * this.pxPerUnit,
+        y: this.height / 2 - (y - this.cy) * this.pxPerUnit
+      };
+    }
+    get xMin() {
+      return this.cx - this.width / 2 / this.pxPerUnit;
+    }
+    get xMax() {
+      return this.cx + this.width / 2 / this.pxPerUnit;
+    }
+    get yMin() {
+      return this.cy - this.height / 2 / this.pxPerUnit;
+    }
+    get yMax() {
+      return this.cy + this.height / 2 / this.pxPerUnit;
+    }
+    /** Zoom by a factor (> 1 zooms in); the unit under (px, py) stays under the cursor. */
+    zoomAt(px, py, factor2) {
+      if (!(factor2 > 0) || !Number.isFinite(factor2)) return;
+      const before = this.toUnit(px, py);
+      this.pxPerUnit = clamp(this.pxPerUnit * factor2, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
+      const after = this.toUnit(px, py);
+      this.cx += before.x - after.x;
+      this.cy += before.y - after.y;
+    }
+    /** Drag by a pixel distance: the content follows the mouse. */
+    panBy(dxPx, dyPx) {
+      this.cx -= dxPx / this.pxPerUnit;
+      this.cy += dyPx / this.pxPerUnit;
+    }
+    reset() {
+      this.cx = 0;
+      this.cy = 0;
+      this.pxPerUnit = 40;
+    }
+    clone() {
+      const v = new _View(this.width, this.height, this.pxPerUnit);
+      v.cx = this.cx;
+      v.cy = this.cy;
+      return v;
+    }
+  };
+
+  // src/core/sampler.ts
+  function sampleCurve(curve, view, opts = {}) {
+    const perPx = opts.samplesPerPixel ?? 1;
+    const limitPx = opts.limitPx ?? 1e6;
+    const maxSamples = opts.maxSamples ?? 2e4;
+    const margin = 1 / view.pxPerUnit;
+    const areas = intersectAreas(curve.areas, view.xMin - margin, view.xMax + margin);
+    const limit = limitPx / view.pxPerUnit;
+    const segments = [];
+    for (const area of areas) {
+      const n = Math.max(1, Math.min(maxSamples, Math.ceil((area.max - area.min) * view.pxPerUnit * perPx)));
+      const step = (area.max - area.min) / n;
+      let run = [];
+      for (let i = 0; i <= n; i++) {
+        const x = i === n ? area.max : area.min + i * step;
+        const y = curve.valueAt(x);
+        if (Number.isFinite(y) && Math.abs(y - view.cy) <= limit) {
+          run.push({ x, y });
+        } else if (run.length) {
+          segments.push(run);
+          run = [];
+        }
+      }
+      if (run.length) segments.push(run);
+    }
+    return segments;
+  }
+
+  // src/core/manager.ts
+  var CurveManager = class {
+    view;
+    curves = [];
+    current = null;
+    listeners = [];
+    lineSize = 1;
+    counter = 0;
+    // ids per manager, not global (keeps tests independent)
+    added = 0;
+    constructor(view = new View()) {
+      this.view = view;
+    }
+    addListener(l) {
+      this.listeners.push(l);
+    }
+    removeListener(l) {
+      this.listeners = this.listeners.filter((x) => x !== l);
+    }
+    emit(fn) {
+      for (const l of [...this.listeners]) fn(l);
+    }
+    get all() {
+      return this.curves;
+    }
+    get currentCurve() {
+      return this.current;
+    }
+    get allLineSize() {
+      return this.lineSize;
+    }
+    getById(id) {
+      return this.curves.find((c) => c.id === id);
+    }
+    getByName(name) {
+      return this.curves.find((c) => c.name === name);
+    }
+    /** Creates a curve, makes it current and tells the listeners. */
+    addCurve(definition, name, params, color) {
+      this.counter++;
+      const id = `c${this.counter}`;
+      const label = name && name.trim() !== "" ? name.trim() : `Curve${this.counter}`;
+      const curve = new Curve(id, label, definition, color ?? nextColor(this.added), this.lineSize);
+      this.added++;
+      if (params) for (const [k, v] of Object.entries(params)) curve.setParam(k, v);
+      this.curves.push(curve);
+      this.emit((l) => l.curveAdded?.(curve));
+      this.setCurrentCurve(curve);
+      return curve;
+    }
+    /** Removes a curve; the first remaining curve becomes current (like the old version). */
+    removeCurve(curve) {
+      if (!curve || !this.curves.includes(curve)) return;
+      this.curves = this.curves.filter((c) => c !== curve);
+      this.emit((l) => l.curveRemoved?.(curve));
+      if (this.current === curve) this.setCurrentCurve(this.curves[0] ?? null);
+    }
+    removeCurrentCurve() {
+      this.removeCurve(this.current);
+    }
+    removeAll() {
+      for (const c of [...this.curves]) this.removeCurve(c);
+    }
+    setCurrentCurve(curve) {
+      if (curve !== null && !this.curves.includes(curve)) throw new Error("curve does not belong to this manager");
+      this.current = curve;
+      this.emit((l) => l.currentCurveChanged?.(curve));
+    }
+    setCurrentCurveById(id) {
+      this.setCurrentCurve(this.getById(id) ?? null);
+      return this.current;
+    }
+    renameCurve(curve, name) {
+      const n = name.trim();
+      if (n === "") throw new Error("curve name must not be empty");
+      curve.name = n;
+      this.emit((l) => l.curveChanged?.(curve));
+    }
+    setCurveColor(curve, color) {
+      if (!isValidColor(color)) throw new Error(`unknown colour "${color}"`);
+      curve.color = color;
+      this.emit((l) => l.curveChanged?.(curve));
+    }
+    setCurveLineSize(curve, size) {
+      curve.lineSize = checkLineSize(size);
+      this.emit((l) => l.curveChanged?.(curve));
+    }
+    setAllLineSize(size) {
+      this.lineSize = checkLineSize(size);
+      for (const c of this.curves) {
+        c.lineSize = this.lineSize;
+        this.emit((l) => l.curveChanged?.(c));
+      }
+    }
+    setCurveParam(curve, name, value) {
+      const v = curve.setParam(name, value);
+      this.emit((l) => l.curveChanged?.(curve));
+      return v;
+    }
+    /** Old "Scale": units per pixel (0.1, 1, 10 in the old toolbox). */
+    setScale(scale) {
+      this.view.setScale(scale);
+      this.emit((l) => l.viewChanged?.(this.view));
+    }
+    zoomAt(px, py, factor2) {
+      this.view.zoomAt(px, py, factor2);
+      this.emit((l) => l.viewChanged?.(this.view));
+    }
+    panBy(dxPx, dyPx) {
+      this.view.panBy(dxPx, dyPx);
+      this.emit((l) => l.viewChanged?.(this.view));
+    }
+    resetView() {
+      this.view.reset();
+      this.emit((l) => l.viewChanged?.(this.view));
+    }
+  };
+  function checkLineSize(size) {
+    if (!Number.isInteger(size) || size < 1 || size > 20) throw new Error("line size must be a whole number from 1 to 20");
+    return size;
+  }
+
+  // src/core/grid.ts
+  function niceStep(pxPerUnit, minPx = 25) {
+    const raw = minPx / pxPerUnit;
+    const exp = Math.floor(Math.log10(raw));
+    const base = Math.pow(10, exp);
+    const f = raw / base;
+    const pick = f <= 1 + 1e-9 ? 1 : f <= 2 + 1e-9 ? 2 : f <= 5 + 1e-9 ? 5 : 10;
+    return Number((pick * base).toPrecision(12));
+  }
+  function axisTicks(lo, hi, pxPerUnit, minPx = 25) {
+    const step = niceStep(pxPerUnit, minPx);
+    const first = Math.ceil(lo / step - 1e-9);
+    const last = Math.floor(hi / step + 1e-9);
+    const stepPx = step * pxPerUnit;
+    const ticks = [];
+    if (!(last >= first) || last - first > 5e3) return { step, ticks };
+    for (let n = first; n <= last; n++) {
+      const long = n % 2 === 0;
+      ticks.push({ n, value: Number((n * step).toPrecision(12)), long, labeled: stepPx >= 50 || long });
+    }
+    return { step, ticks };
+  }
+  function formatTick(value, step) {
+    const decimals = Math.min(10, Math.max(0, -Math.floor(Math.log10(step) + 1e-9)));
+    const s = value.toFixed(decimals);
+    return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s;
+  }
+  function positionDecimals(pxPerUnit) {
+    return Math.max(0, Math.min(8, Math.ceil(Math.log10(pxPerUnit) - 1e-9)));
+  }
+
+  // src/ui.ts
+  var manager = new CurveManager();
+  var state = { showGrid: true, altGrid: false };
+  var theme = readTheme();
+  var mouse = null;
+  var dpr = window.devicePixelRatio || 1;
+  function $(id) {
+    const el = document.getElementById(id);
+    if (!el) throw new Error(`missing element #${id}`);
+    return el;
+  }
+  var stage = $("stage");
+  var layerGrid = $("layerGrid");
+  var layerCurves = $("layerCurves");
+  var layerTop = $("layerTop");
+  function readTheme() {
+    const cs = getComputedStyle(document.documentElement);
+    const g = (n) => cs.getPropertyValue(n).trim();
+    return {
+      dark: window.matchMedia("(prefers-color-scheme: dark)").matches,
+      bg: g("--stage"),
+      grid: g("--grid"),
+      grid2: g("--grid2"),
+      axis: g("--axis"),
+      text: g("--ink"),
+      textDim: g("--ink-dim"),
+      pill: g("--pill")
+    };
+  }
+  var dirty = { grid: true, curves: true, top: true };
+  var scheduled = false;
+  function invalidate(what = { grid: true, curves: true, top: true }) {
+    Object.assign(dirty, what);
+    if (!scheduled) {
+      scheduled = true;
+      requestAnimationFrame(frame);
+    }
+  }
+  function frame() {
+    scheduled = false;
+    if (window.devicePixelRatio !== dpr) applySize();
+    if (dirty.grid) drawGrid();
+    if (dirty.curves) drawCurves();
+    if (dirty.top) drawTop();
+    dirty.grid = dirty.curves = dirty.top = false;
+  }
+  function context(canvas) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("no 2d canvas");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return ctx;
+  }
+  function applySize() {
+    dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.floor(stage.clientWidth));
+    const h = Math.max(1, Math.floor(stage.clientHeight));
+    for (const c of [layerGrid, layerCurves, layerTop]) {
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+    }
+    manager.view.resize(w, h);
+    invalidate();
+  }
+  function drawGrid() {
+    const view = manager.view;
+    const { width: w, height: h } = view;
+    const ctx = context(layerGrid);
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, w, h);
+    const xt = axisTicks(view.xMin, view.xMax, view.pxPerUnit);
+    const yt = axisTicks(view.yMin, view.yMax, view.pxPerUnit);
+    const crisp = (v) => Math.round(v) + 0.5;
+    if (state.showGrid) {
+      const lines = (color, pick) => {
+        ctx.beginPath();
+        for (const t of xt.ticks) {
+          if (!pick(t.n)) continue;
+          const px = crisp(view.toPixel(t.value, 0).x);
+          ctx.moveTo(px, 0);
+          ctx.lineTo(px, h);
+        }
+        for (const t of yt.ticks) {
+          if (!pick(t.n)) continue;
+          const py = crisp(view.toPixel(0, t.value).y);
+          ctx.moveTo(0, py);
+          ctx.lineTo(w, py);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      };
+      if (state.altGrid) {
+        lines(theme.grid2, (n) => n % 2 !== 0);
+        lines(theme.grid, (n) => n % 2 === 0);
+      } else {
+        lines(theme.grid, () => true);
+      }
+    }
+    const origin = view.toPixel(0, 0);
+    const xAxisVisible = origin.y >= 0 && origin.y <= h;
+    const yAxisVisible = origin.x >= 0 && origin.x <= w;
+    ctx.strokeStyle = theme.axis;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (xAxisVisible) {
+      ctx.moveTo(0, crisp(origin.y));
+      ctx.lineTo(w, crisp(origin.y));
+    }
+    if (yAxisVisible) {
+      ctx.moveTo(crisp(origin.x), 0);
+      ctx.lineTo(crisp(origin.x), h);
+    }
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (xAxisVisible) {
+      const y = crisp(origin.y);
+      for (const t of xt.ticks) {
+        const px = crisp(view.toPixel(t.value, 0).x);
+        ctx.moveTo(px, y);
+        ctx.lineTo(px, y - (t.long ? 6 : 3));
+      }
+    }
+    if (yAxisVisible) {
+      const x = crisp(origin.x);
+      for (const t of yt.ticks) {
+        const py = crisp(view.toPixel(0, t.value).y);
+        ctx.moveTo(x, py);
+        ctx.lineTo(x + (t.long ? 6 : 3), py);
+      }
+    }
+    ctx.stroke();
+    ctx.font = "11px system-ui, -apple-system, 'Segoe UI', sans-serif";
+    ctx.lineJoin = "round";
+    const label = (text, x, y, align) => {
+      ctx.textAlign = align;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = theme.bg;
+      ctx.strokeText(text, x, y);
+      ctx.fillStyle = theme.textDim;
+      ctx.fillText(text, x, y);
+    };
+    ctx.textBaseline = "alphabetic";
+    const baseY = xAxisVisible ? origin.y : origin.y < 0 ? 0 : h;
+    const labelY = baseY <= h - 18 ? baseY + 14 : baseY - 8;
+    for (const t of xt.ticks) {
+      if (!t.labeled) continue;
+      const px = view.toPixel(t.value, 0).x;
+      if (px < 8 || px > w - 8) continue;
+      label(formatTick(t.value, xt.step), px, labelY, "center");
+    }
+    const baseX = yAxisVisible ? origin.x : origin.x < 0 ? 0 : w;
+    const left = baseX >= 44;
+    for (const t of yt.ticks) {
+      if (!t.labeled || t.value === 0) continue;
+      const py = view.toPixel(0, t.value).y;
+      if (py < 8 || py > h - 8) continue;
+      label(formatTick(t.value, yt.step), left ? baseX - 8 : baseX + 10, py + 4, left ? "right" : "left");
+    }
+  }
+  function drawCurves() {
+    const view = manager.view;
+    const ctx = context(layerCurves);
+    ctx.clearRect(0, 0, view.width, view.height);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (const curve of manager.all) {
+      ctx.strokeStyle = resolveColor(curve.color, theme.dark);
+      ctx.lineWidth = curve.lineSize;
+      for (const seg of sampleCurve(curve, view)) {
+        ctx.beginPath();
+        seg.forEach((p, i) => {
+          const px = view.toPixel(p.x, p.y);
+          if (i === 0) ctx.moveTo(px.x, px.y);
+          else ctx.lineTo(px.x, px.y);
+        });
+        ctx.stroke();
+      }
+    }
+  }
+  function drawTop() {
+    const view = manager.view;
+    const { width: w, height: h } = view;
+    const ctx = context(layerTop);
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = "12px system-ui, -apple-system, 'Segoe UI', sans-serif";
+    ctx.textBaseline = "middle";
+    const pill = (text, right, y) => {
+      const tw = ctx.measureText(text).width;
+      const bw = tw + 14;
+      const x = right ? w - 8 - bw : 8;
+      ctx.fillStyle = theme.pill;
+      ctx.beginPath();
+      ctx.roundRect(x, y - 11, bw, 22, 5);
+      ctx.fill();
+      ctx.fillStyle = theme.text;
+      ctx.textAlign = "left";
+      ctx.fillText(text, x + 7, y);
+    };
+    const ppu = view.pxPerUnit;
+    const scaleText = `Scale ${formatScale(view.scale)}  \xB7  ${formatScale(ppu)} px per unit`;
+    pill(scaleText, false, h - 19);
+    if (mouse) {
+      const u = view.toUnit(mouse.x, mouse.y);
+      const d = positionDecimals(ppu);
+      pill(`Position ${u.x.toFixed(d)} / ${u.y.toFixed(d)}`, true, h - 19);
+    }
+    if (manager.all.length === 0) {
+      ctx.fillStyle = theme.textDim;
+      ctx.textAlign = "center";
+      ctx.font = "14px system-ui, -apple-system, 'Segoe UI', sans-serif";
+      ctx.fillText("No curves yet. Add one with + Line, + Parabola or + Cubic.", w / 2, h / 2 - 40);
+    }
+  }
+  function formatScale(v) {
+    if (v >= 100 || v < 0.01) return Number(v.toPrecision(3)).toString();
+    return Number(v.toPrecision(3)).toString();
+  }
+  function local(e) {
+    const r = layerTop.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  var dragging = null;
+  layerTop.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const p = local(e);
+    dragging = { id: e.pointerId, x: p.x, y: p.y };
+    layerTop.setPointerCapture(e.pointerId);
+    layerTop.classList.add("dragging");
+  });
+  layerTop.addEventListener("pointermove", (e) => {
+    const p = local(e);
+    mouse = p;
+    if (dragging && dragging.id === e.pointerId) {
+      manager.panBy(p.x - dragging.x, p.y - dragging.y);
+      dragging.x = p.x;
+      dragging.y = p.y;
+    } else {
+      invalidate({ top: true });
+    }
+  });
+  function endDrag(e) {
+    if (dragging && dragging.id === e.pointerId) {
+      dragging = null;
+      layerTop.classList.remove("dragging");
+    }
+  }
+  layerTop.addEventListener("pointerup", endDrag);
+  layerTop.addEventListener("pointercancel", endDrag);
+  layerTop.addEventListener("pointerleave", () => {
+    if (!dragging) {
+      mouse = null;
+      invalidate({ top: true });
+    }
+  });
+  layerTop.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      const p = local(e);
+      mouse = p;
+      const k = e.deltaMode === 1 ? 0.05 : 15e-4;
+      manager.zoomAt(p.x, p.y, Math.exp(-e.deltaY * k));
+    },
+    { passive: false }
+  );
+  layerTop.addEventListener("dblclick", () => manager.resetView());
+  var samples = [
+    { def: poly1, params: [{ a: 1, b: 0 }, { a: -0.5, b: 2 }, { a: 2, b: -3 }] },
+    { def: poly2, params: [{ a: 0.5, b: 0, c: -2 }, { a: -0.25, b: 1, c: 3 }, { a: 1, b: -2, c: 0 }] },
+    { def: poly3, params: [{ a: 0.2, b: 0, c: -2, d: 0 }, { a: -0.1, b: 0.5, c: 1, d: -1 }, { a: 0.3, b: -1, c: -1, d: 2 }] }
+  ];
+  var counters = [0, 0, 0];
+  function addSample(i) {
+    const s = samples[i];
+    manager.addCurve(s.def, void 0, s.params[counters[i] % s.params.length]);
+    counters[i]++;
+  }
+  $("btnLine").addEventListener("click", () => addSample(0));
+  $("btnParabola").addEventListener("click", () => addSample(1));
+  $("btnCubic").addEventListener("click", () => addSample(2));
+  $("btnRemove").addEventListener("click", () => manager.removeCurrentCurve());
+  $("btnReset").addEventListener("click", () => manager.resetView());
+  $("chkGrid").addEventListener("change", (e) => {
+    state.showGrid = e.target.checked;
+    invalidate({ grid: true });
+  });
+  $("chkAlt").addEventListener("change", (e) => {
+    state.altGrid = e.target.checked;
+    invalidate({ grid: true });
+  });
+  var selScale = $("selScale");
+  selScale.addEventListener("change", () => {
+    if (selScale.value !== "custom") manager.setScale(Number(selScale.value));
+  });
+  function syncToolbar(view) {
+    const preset = SCALE_PRESETS.find((s) => Math.abs(view.scale - s) < 1e-9 * s);
+    selScale.value = preset === void 0 ? "custom" : String(preset);
+    const n = manager.all.length;
+    $("lblCount").textContent = `${n} curve${n === 1 ? "" : "s"}`;
+  }
+  manager.addListener({
+    curveAdded: () => {
+      syncToolbar(manager.view);
+      invalidate({ curves: true, top: true });
+    },
+    curveChanged: () => invalidate({ curves: true }),
+    curveRemoved: () => {
+      syncToolbar(manager.view);
+      invalidate({ curves: true, top: true });
+    },
+    viewChanged: (v) => {
+      syncToolbar(v);
+      invalidate();
+    }
+  });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    theme = readTheme();
+    invalidate();
+  });
+  new ResizeObserver(() => applySize()).observe(stage);
+  applySize();
+  syncToolbar(manager.view);
+  window.__curves = { manager, state, invalidate };
+})();
+
+</script>
+</body>
+</html>

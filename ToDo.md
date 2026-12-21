@@ -39,13 +39,16 @@ Owner: Bart4223. Status: `open`, `wip`, `done`. Every phase is delivered, tested
 - [x] View: zoom, pan, unit/pixel conversion, scale presets of the old version
 - [x] Tests: values against the old formulas (a few fixed cases), areas, view maths, manager events
 
-## Phase 2 – Graph window  (open)
+## Phase 2 – Graph window  (done, waiting for test)
 
-- [ ] Canvas layers: grid, axes with ticks (every second tick longer as before), curves, info
-- [ ] Static part in an offscreen cache, `devicePixelRatio`, one shared `requestAnimationFrame`
-- [ ] Mouse position in units, mouse wheel zoom, drag to pan
-- [ ] Dark mode palette by `matchMedia`, redraw on change
-- [ ] Grid toggle and alternate grid colour
+- [x] Canvas layers: grid, axes with ticks (every second tick longer as before), curves, info
+- [x] Static layers (grid, axes) redraw only when view, size, theme or grid options change; one shared ticker that sleeps when nothing is dirty, `devicePixelRatio`
+- [x] Mouse position in units, mouse wheel zoom, drag to pan, double click resets the view
+- [x] Dark mode palette by `matchMedia`, redraw on change
+- [x] Grid toggle and alternate grid colour (every second grid line in a second colour)
+- [x] Grid maths in the core (`grid.ts`: 1-2-5 steps, ticks, number format) with tests
+- [x] `build.mjs` builds `dist/Curves.html` (esbuild, single file); `tools/check_phase2.py` checks it in Chromium (light and dark)
+- [x] Temporary toolbar (+ Line / + Parabola / + Cubic, Remove, Scale presets, Reset view) so the window can be tried; Phase 3 replaces it with the real panels
 
 ## Phase 3 – Curves, panels, files  (open)
 
