@@ -1,1 +1,67 @@
-# Curves2
+# Curves
+
+Curves visualizes and animates mathematical functions. It is the rebuild of the
+2015 Java/JavaFX application (github.com/bart4223/Curves) as a single-file web
+app that also runs as a Mac app (Claude artifact), in the same style as
+Grids, Clocks, Classify and Evolution.
+
+Author: Bart4223
+
+## What the original did
+
+- Three curve families: first, second and third degree polynomials
+  (`y=ax+b`, `y=ax^2+bx+c`, `y=ax^3+bx^2+cx+d`)
+- One Cartesian stage (800x800 px) with grid, axes with ticks and a mouse position display
+- Add / remove curves, pick the current curve, rename it, change its colour,
+  change its factors with sliders
+- Global line size, grid toggle and scale (0.1 / 1 / 10)
+- Console with the log, help window
+- "Animate" was in the project description but was never built
+
+## What the new version does (target)
+
+- The same three families plus more (sine, cosine, exponential, logarithm, 1/x, ...)
+  and curves from your own formula
+- Real math coordinates with zoom and pan instead of pixel units
+- Floating point drawing (the original cut every point to whole pixels), HiDPI, light and dark mode
+- Curve sets saved and loaded as JSON (the original had an empty `CurveComposition` and a "ToDo load")
+- Console with suggestions, Modern look, restore on start, JSON editor with live check
+- Animation of parameters (play, pause, step, speed, loop, ping-pong)
+- Analysis: roots, extrema, derivative and tangent at the mouse
+
+## Stack
+
+- TypeScript, esbuild builds one file: `dist/Curves.html`
+- Core without DOM (`core/`), tested with `node:test`
+- UI separate (`ui.ts`, `page.html`), canvas with an offscreen cache for grid and axes
+- Browser checks with Playwright against the local file
+- Capabilities: `desktop`, `db`, `user`, `downloads`
+
+## Project layout (planned)
+
+```
+README.md
+ToDo.md
+package.json, tsconfig.json
+src/core/        curve definitions, parameters, evaluation, manager, view, commands
+src/ui.ts        panels, canvas, console
+src/page.html    page and styles
+test/*.test.ts   core tests
+dist/Curves.html built app
+wiki/            GIFs and wiki.md (Phase 6)
+tools/make_gifs.py
+```
+
+## Configuration (replaces config.acf / config.amcf)
+
+| Old key | New place |
+|---|---|
+| `Debuglevel`, `ConsoleShowLog`, `ConsoleShowLogEntrySource` | Console commands `log.level`, `log.source`, `log.show` |
+| `AlternateGridColor` | Option "Alternate grid colour" in Props, saved with the settings |
+| `DefinitionFilename` (`.adf`, `.amdf`, Java XMLDecoder) | not needed, curve families are built in |
+
+## Version history
+
+| Date | Note |
+|---|---|
+| 2026-12-21 | Plan (Phase 0) |
