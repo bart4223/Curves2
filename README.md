@@ -22,6 +22,7 @@ Author: Bart4223
 
 - The same three families plus more (sine, cosine, exponential, logarithm, 1/x, ...)
   and curves from your own formula
+- Several independent graph windows, each with its own curve set, view and files
 - Real math coordinates with zoom and pan instead of pixel units
 - Floating point drawing (the original cut every point to whole pixels), HiDPI, light and dark mode
 - Curve sets saved and loaded as JSON (the original had an empty `CurveComposition` and a "ToDo load")
@@ -43,13 +44,13 @@ Author: Bart4223
 README.md
 ToDo.md
 package.json, tsconfig.json
-src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings (commands follow in Phase 4)
+src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings (workspace in Phase 4, commands in Phase 5)
 src/ui.ts        entry point
-src/ui/          stage, panels, storage, fileio, control, add, curveprops, managerprops, editor, help (console follows in Phase 4)
+src/ui/          stage, panels, storage, fileio, control, add, curveprops, managerprops, editor, help (console follows in Phase 5)
 src/page.html    page and styles
 test/*.test.ts   core tests
 dist/Curves.html built app
-wiki/            GIFs and wiki.md (Phase 6)
+wiki/            GIFs and wiki.md (Phase 7)
 build.mjs        esbuild: src/page.html + src/ui.ts -> dist/Curves.html
 tools/check_phase3.py  browser check (panels, editor, files, saved layout)
 tools/make_gifs.py
