@@ -1,0 +1,159 @@
+// CurveManager: curves, current curve, line size, view and events (old: CurveManager + CurveEventListener).
+import { Curve } from "./curve.ts";
+import type { CurveDefinition } from "./definition.ts";
+import { nextColor, isValidColor } from "./palette.ts";
+import { View } from "./view.ts";
+
+/** All handlers are optional. Events always carry the curve that really changed. */
+export interface CurveListener {
+  curveAdded?(curve: Curve): void;
+  curveChanged?(curve: Curve): void;
+  curveRemoved?(curve: Curve): void;
+  currentCurveChanged?(curve: Curve | null): void;
+  viewChanged?(view: View): void;
+}
+
+export class CurveManager {
+  readonly view: View;
+  private curves: Curve[] = [];
+  private current: Curve | null = null;
+  private listeners: CurveListener[] = [];
+  private lineSize = 1;
+  private counter = 0; // ids per manager, not global (keeps tests independent)
+  private added = 0;
+
+  constructor(view = new View()) {
+    this.view = view;
+  }
+
+  addListener(l: CurveListener): void {
+    this.listeners.push(l);
+  }
+
+  removeListener(l: CurveListener): void {
+    this.listeners = this.listeners.filter((x) => x !== l);
+  }
+
+  private emit(fn: (l: CurveListener) => void): void {
+    for (const l of [...this.listeners]) fn(l);
+  }
+
+  get all(): readonly Curve[] {
+    return this.curves;
+  }
+
+  get currentCurve(): Curve | null {
+    return this.current;
+  }
+
+  get allLineSize(): number {
+    return this.lineSize;
+  }
+
+  getById(id: string): Curve | undefined {
+    return this.curves.find((c) => c.id === id);
+  }
+
+  getByName(name: string): Curve | undefined {
+    return this.curves.find((c) => c.name === name);
+  }
+
+  /** Creates a curve, makes it current and tells the listeners. */
+  addCurve(definition: CurveDefinition, name?: string, params?: Record<string, number>, color?: string): Curve {
+    this.counter++;
+    const id = `c${this.counter}`;
+    const label = name && name.trim() !== "" ? name.trim() : `Curve${this.counter}`;
+    const curve = new Curve(id, label, definition, color ?? nextColor(this.added), this.lineSize);
+    this.added++;
+    if (params) for (const [k, v] of Object.entries(params)) curve.setParam(k, v);
+    this.curves.push(curve);
+    this.emit((l) => l.curveAdded?.(curve));
+    this.setCurrentCurve(curve);
+    return curve;
+  }
+
+  /** Removes a curve; the first remaining curve becomes current (like the old version). */
+  removeCurve(curve: Curve | null): void {
+    if (!curve || !this.curves.includes(curve)) return;
+    this.curves = this.curves.filter((c) => c !== curve);
+    this.emit((l) => l.curveRemoved?.(curve));
+    if (this.current === curve) this.setCurrentCurve(this.curves[0] ?? null);
+  }
+
+  removeCurrentCurve(): void {
+    this.removeCurve(this.current);
+  }
+
+  removeAll(): void {
+    for (const c of [...this.curves]) this.removeCurve(c);
+  }
+
+  setCurrentCurve(curve: Curve | null): void {
+    if (curve !== null && !this.curves.includes(curve)) throw new Error("curve does not belong to this manager");
+    this.current = curve;
+    this.emit((l) => l.currentCurveChanged?.(curve));
+  }
+
+  setCurrentCurveById(id: string): Curve | null {
+    this.setCurrentCurve(this.getById(id) ?? null);
+    return this.current;
+  }
+
+  renameCurve(curve: Curve, name: string): void {
+    const n = name.trim();
+    if (n === "") throw new Error("curve name must not be empty");
+    curve.name = n;
+    this.emit((l) => l.curveChanged?.(curve));
+  }
+
+  setCurveColor(curve: Curve, color: string): void {
+    if (!isValidColor(color)) throw new Error(`unknown colour "${color}"`);
+    curve.color = color;
+    this.emit((l) => l.curveChanged?.(curve));
+  }
+
+  setCurveLineSize(curve: Curve, size: number): void {
+    curve.lineSize = checkLineSize(size);
+    this.emit((l) => l.curveChanged?.(curve));
+  }
+
+  setAllLineSize(size: number): void {
+    this.lineSize = checkLineSize(size);
+    for (const c of this.curves) {
+      c.lineSize = this.lineSize;
+      this.emit((l) => l.curveChanged?.(c));
+    }
+  }
+
+  setCurveParam(curve: Curve, name: string, value: number): number {
+    const v = curve.setParam(name, value);
+    this.emit((l) => l.curveChanged?.(curve));
+    return v;
+  }
+
+  /** Old "Scale": units per pixel (0.1, 1, 10 in the old toolbox). */
+  setScale(scale: number): void {
+    this.view.setScale(scale);
+    this.emit((l) => l.viewChanged?.(this.view));
+  }
+
+  zoomAt(px: number, py: number, factor: number): void {
+    this.view.zoomAt(px, py, factor);
+    this.emit((l) => l.viewChanged?.(this.view));
+  }
+
+  panBy(dxPx: number, dyPx: number): void {
+    this.view.panBy(dxPx, dyPx);
+    this.emit((l) => l.viewChanged?.(this.view));
+  }
+
+  resetView(): void {
+    this.view.reset();
+    this.emit((l) => l.viewChanged?.(this.view));
+  }
+}
+
+function checkLineSize(size: number): number {
+  if (!Number.isInteger(size) || size < 1 || size > 20) throw new Error("line size must be a whole number from 1 to 20");
+  return size;
+}

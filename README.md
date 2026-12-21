@@ -43,7 +43,7 @@ Author: Bart4223
 README.md
 ToDo.md
 package.json, tsconfig.json
-src/core/        curve definitions, parameters, evaluation, manager, view, commands
+src/core/        params, definition, palette, curve, view, sampler, manager (commands follow in Phase 4)
 src/ui.ts        panels, canvas, console
 src/page.html    page and styles
 test/*.test.ts   core tests
@@ -60,8 +60,17 @@ tools/make_gifs.py
 | `AlternateGridColor` | Option "Alternate grid colour" in Props, saved with the settings |
 | `DefinitionFilename` (`.adf`, `.amdf`, Java XMLDecoder) | not needed, curve families are built in |
 
+## Develop
+
+```
+npm install
+npm test        # node:test, core only
+npm run check   # tsc --noEmit
+```
+
 ## Version history
 
 | Date | Note |
 |---|---|
 | 2026-12-21 | Plan (Phase 0) |
+| 2026-12-21 | Core: definitions, curves, sampler, view, manager, 44 tests (Phase 1) |

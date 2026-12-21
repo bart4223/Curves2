@@ -1,0 +1,16 @@
+{
+  "name": "curves",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Curves - visualize and animate mathematical functions",
+  "scripts": {
+    "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

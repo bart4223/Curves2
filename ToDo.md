@@ -29,15 +29,15 @@ Owner: Bart4223. Status: `open`, `wip`, `done`. Every phase is delivered, tested
 - [x] Read the old code (35 Java files, 3 families, no saved data, no file formats to import)
 - [x] README.md, ToDo.md
 
-## Phase 1 – Core  (open)
+## Phase 1 – Core  (done, waiting for test)
 
-- [ ] Parameter model: kind (x, y, factor), range, default, description
-- [ ] Definitions: first, second, third degree polynomial with formula template and description
-- [ ] Definition areas for x (several intervals, gaps for 1/x later), `NaN` and infinity break the line
-- [ ] Evaluator: sampling per pixel column of the current view, not a fixed step
-- [ ] Curve and CurveManager: add, remove, rename, colour, line size, current curve, events with the right curve
-- [ ] View: zoom, pan, unit/pixel conversion, scale presets of the old version
-- [ ] Tests: values against the old formulas (a few fixed cases), areas, view maths, manager events
+- [x] Parameter model: kind (x, y, factor), range, default, description
+- [x] Definitions: first, second, third degree polynomial with formula template and description
+- [x] Definition areas for x (several intervals, gaps for 1/x later), `NaN` and infinity break the line
+- [x] Evaluator: sampling per pixel column of the current view, not a fixed step
+- [x] Curve and CurveManager: add, remove, rename, colour, line size, current curve, events with the right curve
+- [x] View: zoom, pan, unit/pixel conversion, scale presets of the old version
+- [x] Tests: values against the old formulas (a few fixed cases), areas, view maths, manager events
 
 ## Phase 2 – Graph window  (open)
 

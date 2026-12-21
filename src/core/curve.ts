@@ -1,0 +1,61 @@
+// A curve = a definition with factor values, name, colour and line size (old: CustomCurve / Curve2D).
+import type { CurveDefinition } from "./definition.ts";
+import { defaultValues, factorsOf, renderFormula } from "./definition.ts";
+import type { Area, ParamValues } from "./params.ts";
+import { clamp, normalizeAreas } from "./params.ts";
+
+export class Curve {
+  readonly id: string;
+  readonly definition: CurveDefinition;
+  name: string;
+  color: string;
+  lineSize: number;
+  /** Definition areas for x of this curve (start as a copy of the definition's). */
+  areas: Area[];
+  private values: ParamValues;
+
+  constructor(id: string, name: string, definition: CurveDefinition, color = "blue", lineSize = 1) {
+    this.id = id;
+    this.name = name;
+    this.definition = definition;
+    this.color = color;
+    this.lineSize = lineSize;
+    this.areas = normalizeAreas(definition.areas);
+    this.values = defaultValues(definition);
+  }
+
+  /** Copy of the factor values. */
+  get params(): ParamValues {
+    return { ...this.values };
+  }
+
+  getParam(name: string): number {
+    const v = this.values[name];
+    if (v === undefined) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
+    return v;
+  }
+
+  /** Sets a factor, clamped to its range. Returns the stored value. */
+  setParam(name: string, value: number): number {
+    const def = factorsOf(this.definition).find((p) => p.name === name);
+    if (!def) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
+    if (!Number.isFinite(value)) throw new Error(`Curve ${this.name}: factor "${name}" needs a finite number`);
+    const v = clamp(value, def.min ?? -Infinity, def.max ?? Infinity);
+    this.values[name] = v;
+    return v;
+  }
+
+  get formula(): string {
+    return renderFormula(this.definition, this.values);
+  }
+
+  get description(): string {
+    return this.definition.description;
+  }
+
+  /** y for one x. Outside the definition areas the result is NaN. */
+  valueAt(x: number): number {
+    if (!this.areas.some((a) => x >= a.min && x <= a.max)) return NaN;
+    return this.definition.evaluate({ ...this.values, x });
+  }
+}
