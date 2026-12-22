@@ -1,4 +1,7 @@
-// What the app remembers between visits: panel positions and grid options.
+// What the app remembers between visits: panel positions, and all graph windows with their curve sets.
+import type { WorkspaceData } from "./workspacefile.ts";
+import { checkWorkspaceValue } from "./workspacefile.ts";
+
 export interface PanelLayout {
   x: number;
   y: number;
@@ -7,11 +10,12 @@ export interface PanelLayout {
 
 export interface Settings {
   layout: Record<string, PanelLayout>;
-  grid: { show: boolean; alt: boolean };
+  /** The windows (position, size, grid, curves). null: nothing saved yet. */
+  workspace: WorkspaceData | null;
 }
 
 export function defaultSettings(): Settings {
-  return { layout: {}, grid: { show: true, alt: false } };
+  return { layout: {}, workspace: null };
 }
 
 /** Takes whatever was stored; broken parts are dropped, never thrown. Returns null if nothing usable. */
@@ -27,10 +31,6 @@ export function parseSettings(raw: unknown): Settings | null {
       out.layout[id] = { x: Math.round(p.x), y: Math.round(p.y), open: p.open === true };
     }
   }
-  if (typeof r.grid === "object" && r.grid !== null) {
-    const g = r.grid as Record<string, unknown>;
-    if (typeof g.show === "boolean") out.grid.show = g.show;
-    if (typeof g.alt === "boolean") out.grid.alt = g.alt;
-  }
+  if (r.workspace !== undefined) out.workspace = checkWorkspaceValue(r.workspace).workspace;
   return out;
 }

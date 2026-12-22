@@ -27,10 +27,21 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 </head>
 <body>
 <style>
-#stage { position: absolute; inset: 0; overflow: hidden; background: var(--stage); }
-#stage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
-#layerTop { cursor: grab; touch-action: none; }
-#layerTop.dragging { cursor: grabbing; }
+#windows { position: absolute; inset: 0; overflow: hidden; background: var(--page); }
+.gwin { position: absolute; display: flex; flex-direction: column; resize: both; overflow: hidden; min-width: 160px; min-height: 160px; background: var(--stage); border: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+.gwin.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 4px 16px rgba(0,0,0,.25); }
+.gwin-title { flex: none; display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; background: var(--panel-title); cursor: move; user-select: none; touch-action: none; font-weight: 600; }
+.gwin.active .gwin-title { background: var(--accent); color: var(--accent-ink); }
+.gwin-title.dragging { cursor: grabbing; }
+.gwin-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gwin-name.invalid { text-decoration: underline wavy var(--bad); }
+.gwin-rename { flex: 1 1 auto; min-width: 0; font: inherit; padding: 0 4px; }
+.gwin-close { font: inherit; line-height: 1; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 1px 7px; border-radius: 4px; font-size: 16px; }
+.gwin-close:hover { background: rgba(127,127,127,.35); }
+.gwin-stage { position: relative; flex: 1 1 auto; min-height: 0; background: var(--stage); }
+.gwin-stage canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.l-top { cursor: grab; touch-action: none; }
+.l-top.dragging { cursor: grabbing; }
 #panels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .panel { position: absolute; pointer-events: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.22); display: flex; flex-direction: column; }
 .panel-title { display: flex; align-items: center; justify-content: space-between; padding: 5px 6px 5px 10px; background: var(--panel-title); border-radius: 7px 7px 0 0; font-weight: 600; cursor: move; user-select: none; touch-action: none; }
@@ -51,6 +62,9 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .panel input.invalid { border-color: var(--bad); outline: 1px solid var(--bad); }
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .combo { min-width: 110px; max-width: 160px; }
+.lbl { color: var(--ink-dim); }
+.sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+.inl { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-dim); font-size: 12px; }
 .msg { color: var(--ink-dim); font-size: 12px; min-height: 1em; }
 .field { display: flex; align-items: center; gap: 8px; }
 .field > label { width: 96px; flex: none; color: var(--ink-dim); }
@@ -90,30 +104,11 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .panel ul { margin: 0; padding-left: 18px; }
 .panel p { margin: 0; }
 </style>
-<main id="stage">
-  <canvas id="layerGrid"></canvas>
-  <canvas id="layerCurves"></canvas>
-  <canvas id="layerTop"></canvas>
-</main>
+<main id="windows"></main>
 <div id="panels"></div>
 <script>
 "use strict";
 (() => {
-  var __defProp = Object.defineProperty;
-  var __getOwnPropNames = Object.getOwnPropertyNames;
-  var __esm = (fn, res, err) => function __init() {
-    if (err) throw err[0];
-    try {
-      return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
-    } catch (e) {
-      throw err = [e], e;
-    }
-  };
-  var __export = (target, all) => {
-    for (var name in all)
-      __defProp(target, name, { get: all[name], enumerable: true });
-  };
-
   // src/core/params.ts
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
@@ -128,12 +123,6 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     }
     return out;
   }
-  function areasMin(areas) {
-    return areas.length ? Math.min(...areas.map((a) => a.min)) : NaN;
-  }
-  function areasMax(areas) {
-    return areas.length ? Math.max(...areas.map((a) => a.max)) : NaN;
-  }
   function intersectAreas(areas, lo, hi) {
     const out = [];
     for (const a of areas) {
@@ -143,16 +132,42 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     }
     return out;
   }
-  var init_params = __esm({
-    "src/core/params.ts"() {
-      "use strict";
-    }
-  });
 
   // src/core/definition.ts
+  var UNBOUNDED = [{ min: -Infinity, max: Infinity }];
   function factor(name, def, description = "") {
     return { name, kind: "factor", description, min: -10, max: 10, default: def };
   }
+  var X = { name: "x", kind: "x", description: "independent variable" };
+  var Y = { name: "y", kind: "y", description: "function value" };
+  var poly1 = {
+    id: "poly1",
+    name: "First Degree Polynomial Function",
+    description: "First degree polynomial function like y=ax+b",
+    formula: "y={a}x+{b}",
+    params: [X, Y, factor("a", 1), factor("b", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * v.x + v.b
+  };
+  var poly2 = {
+    id: "poly2",
+    name: "Second Degree Polynomial Function",
+    description: "Second degree polynomial function like y=ax^2+bx+c",
+    formula: "y={a}x^2+{b}x+{c}",
+    params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * v.x * v.x + v.b * v.x + v.c
+  };
+  var poly3 = {
+    id: "poly3",
+    name: "Third Degree Polynomial Function",
+    description: "Third degree polynomial function like y=ax^3+bx^2+cx+d",
+    formula: "y={a}x^3+{b}x^2+{c}x+{d}",
+    params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0), factor("d", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * v.x * v.x * v.x + v.b * v.x * v.x + v.c * v.x + v.d
+  };
+  var definitions = [poly1, poly2, poly3];
   function getDefinition(id) {
     return definitions.find((d) => d.id === id);
   }
@@ -170,45 +185,19 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
       return v === void 0 ? m : v.toFixed(2);
     });
   }
-  var UNBOUNDED, X, Y, poly1, poly2, poly3, definitions;
-  var init_definition = __esm({
-    "src/core/definition.ts"() {
-      "use strict";
-      UNBOUNDED = [{ min: -Infinity, max: Infinity }];
-      X = { name: "x", kind: "x", description: "independent variable" };
-      Y = { name: "y", kind: "y", description: "function value" };
-      poly1 = {
-        id: "poly1",
-        name: "First Degree Polynomial Function",
-        description: "First degree polynomial function like y=ax+b",
-        formula: "y={a}x+{b}",
-        params: [X, Y, factor("a", 1), factor("b", 0)],
-        areas: UNBOUNDED,
-        evaluate: (v) => v.a * v.x + v.b
-      };
-      poly2 = {
-        id: "poly2",
-        name: "Second Degree Polynomial Function",
-        description: "Second degree polynomial function like y=ax^2+bx+c",
-        formula: "y={a}x^2+{b}x+{c}",
-        params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0)],
-        areas: UNBOUNDED,
-        evaluate: (v) => v.a * v.x * v.x + v.b * v.x + v.c
-      };
-      poly3 = {
-        id: "poly3",
-        name: "Third Degree Polynomial Function",
-        description: "Third degree polynomial function like y=ax^3+bx^2+cx+d",
-        formula: "y={a}x^3+{b}x^2+{c}x+{d}",
-        params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0), factor("d", 0)],
-        areas: UNBOUNDED,
-        evaluate: (v) => v.a * v.x * v.x * v.x + v.b * v.x * v.x + v.c * v.x + v.d
-      };
-      definitions = [poly1, poly2, poly3];
-    }
-  });
 
   // src/core/palette.ts
+  var palette = [
+    { name: "blue", light: "#1f5fbf", dark: "#6aa7ff" },
+    { name: "red", light: "#c62828", dark: "#ff7b72" },
+    { name: "green", light: "#2e7d32", dark: "#7ee787" },
+    { name: "orange", light: "#d9730d", dark: "#ffa657" },
+    { name: "purple", light: "#7b3fb8", dark: "#d2a8ff" },
+    { name: "teal", light: "#00796b", dark: "#56d4c4" },
+    { name: "pink", light: "#c2185b", dark: "#ff8fc0" },
+    { name: "gray", light: "#455a64", dark: "#b0bec5" }
+  ];
+  var HEX = /^#[0-9a-fA-F]{6}$/;
   function isValidColor(c2) {
     return palette.some((p) => p.name === c2) || HEX.test(c2);
   }
@@ -220,168 +209,136 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   function nextColor(index) {
     return palette[index % palette.length].name;
   }
-  var palette, HEX;
-  var init_palette = __esm({
-    "src/core/palette.ts"() {
-      "use strict";
-      palette = [
-        { name: "blue", light: "#1f5fbf", dark: "#6aa7ff" },
-        { name: "red", light: "#c62828", dark: "#ff7b72" },
-        { name: "green", light: "#2e7d32", dark: "#7ee787" },
-        { name: "orange", light: "#d9730d", dark: "#ffa657" },
-        { name: "purple", light: "#7b3fb8", dark: "#d2a8ff" },
-        { name: "teal", light: "#00796b", dark: "#56d4c4" },
-        { name: "pink", light: "#c2185b", dark: "#ff8fc0" },
-        { name: "gray", light: "#455a64", dark: "#b0bec5" }
-      ];
-      HEX = /^#[0-9a-fA-F]{6}$/;
-    }
-  });
 
   // src/core/curve.ts
-  var Curve;
-  var init_curve = __esm({
-    "src/core/curve.ts"() {
-      "use strict";
-      init_definition();
-      init_params();
-      Curve = class {
-        id;
-        definition;
-        name;
-        color;
-        lineSize;
-        /** Definition areas for x of this curve (start as a copy of the definition's). */
-        areas;
-        values;
-        constructor(id, name, definition, color = "blue", lineSize = 1) {
-          this.id = id;
-          this.name = name;
-          this.definition = definition;
-          this.color = color;
-          this.lineSize = lineSize;
-          this.areas = normalizeAreas(definition.areas);
-          this.values = defaultValues(definition);
-        }
-        /** Copy of the factor values. */
-        get params() {
-          return { ...this.values };
-        }
-        getParam(name) {
-          const v = this.values[name];
-          if (v === void 0) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
-          return v;
-        }
-        /** Sets a factor, clamped to its range. Returns the stored value. */
-        setParam(name, value) {
-          const def = factorsOf(this.definition).find((p) => p.name === name);
-          if (!def) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
-          if (!Number.isFinite(value)) throw new Error(`Curve ${this.name}: factor "${name}" needs a finite number`);
-          const v = clamp(value, def.min ?? -Infinity, def.max ?? Infinity);
-          this.values[name] = v;
-          return v;
-        }
-        get formula() {
-          return renderFormula(this.definition, this.values);
-        }
-        get description() {
-          return this.definition.description;
-        }
-        /** y for one x. Outside the definition areas the result is NaN. */
-        valueAt(x) {
-          if (!this.areas.some((a) => x >= a.min && x <= a.max)) return NaN;
-          return this.definition.evaluate({ ...this.values, x });
-        }
-      };
+  var Curve = class {
+    id;
+    definition;
+    name;
+    color;
+    lineSize;
+    /** Definition areas for x of this curve (start as a copy of the definition's). */
+    areas;
+    values;
+    constructor(id, name, definition, color = "blue", lineSize = 1) {
+      this.id = id;
+      this.name = name;
+      this.definition = definition;
+      this.color = color;
+      this.lineSize = lineSize;
+      this.areas = normalizeAreas(definition.areas);
+      this.values = defaultValues(definition);
     }
-  });
+    /** Copy of the factor values. */
+    get params() {
+      return { ...this.values };
+    }
+    getParam(name) {
+      const v = this.values[name];
+      if (v === void 0) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
+      return v;
+    }
+    /** Sets a factor, clamped to its range. Returns the stored value. */
+    setParam(name, value) {
+      const def = factorsOf(this.definition).find((p) => p.name === name);
+      if (!def) throw new Error(`Curve ${this.name}: unknown factor "${name}"`);
+      if (!Number.isFinite(value)) throw new Error(`Curve ${this.name}: factor "${name}" needs a finite number`);
+      const v = clamp(value, def.min ?? -Infinity, def.max ?? Infinity);
+      this.values[name] = v;
+      return v;
+    }
+    get formula() {
+      return renderFormula(this.definition, this.values);
+    }
+    get description() {
+      return this.definition.description;
+    }
+    /** y for one x. Outside the definition areas the result is NaN. */
+    valueAt(x) {
+      if (!this.areas.some((a) => x >= a.min && x <= a.max)) return NaN;
+      return this.definition.evaluate({ ...this.values, x });
+    }
+  };
 
   // src/core/view.ts
-  var MIN_PX_PER_UNIT, MAX_PX_PER_UNIT, SCALE_PRESETS, View;
-  var init_view = __esm({
-    "src/core/view.ts"() {
-      "use strict";
-      init_params();
-      MIN_PX_PER_UNIT = 0.01;
-      MAX_PX_PER_UNIT = 1e5;
-      SCALE_PRESETS = [0.1, 1, 10];
-      View = class _View {
-        cx = 0;
-        cy = 0;
-        pxPerUnit;
-        width;
-        height;
-        constructor(width = 800, height = 800, pxPerUnit = 40) {
-          this.width = width;
-          this.height = height;
-          this.pxPerUnit = clamp(pxPerUnit, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
-        }
-        /** Old style scale value (units per pixel). */
-        get scale() {
-          return 1 / this.pxPerUnit;
-        }
-        setScale(scale) {
-          if (!(scale > 0) || !Number.isFinite(scale)) throw new Error("scale must be a positive number");
-          this.pxPerUnit = clamp(1 / scale, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
-        }
-        resize(width, height) {
-          this.width = width;
-          this.height = height;
-        }
-        /** Screen pixel -> unit coordinates (y points up). */
-        toUnit(px, py) {
-          return {
-            x: this.cx + (px - this.width / 2) / this.pxPerUnit,
-            y: this.cy - (py - this.height / 2) / this.pxPerUnit
-          };
-        }
-        /** Unit coordinates -> screen pixel. */
-        toPixel(x, y) {
-          return {
-            x: this.width / 2 + (x - this.cx) * this.pxPerUnit,
-            y: this.height / 2 - (y - this.cy) * this.pxPerUnit
-          };
-        }
-        get xMin() {
-          return this.cx - this.width / 2 / this.pxPerUnit;
-        }
-        get xMax() {
-          return this.cx + this.width / 2 / this.pxPerUnit;
-        }
-        get yMin() {
-          return this.cy - this.height / 2 / this.pxPerUnit;
-        }
-        get yMax() {
-          return this.cy + this.height / 2 / this.pxPerUnit;
-        }
-        /** Zoom by a factor (> 1 zooms in); the unit under (px, py) stays under the cursor. */
-        zoomAt(px, py, factor2) {
-          if (!(factor2 > 0) || !Number.isFinite(factor2)) return;
-          const before = this.toUnit(px, py);
-          this.pxPerUnit = clamp(this.pxPerUnit * factor2, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
-          const after = this.toUnit(px, py);
-          this.cx += before.x - after.x;
-          this.cy += before.y - after.y;
-        }
-        /** Drag by a pixel distance: the content follows the mouse. */
-        panBy(dxPx, dyPx) {
-          this.cx -= dxPx / this.pxPerUnit;
-          this.cy += dyPx / this.pxPerUnit;
-        }
-        reset() {
-          this.cx = 0;
-          this.cy = 0;
-          this.pxPerUnit = 40;
-        }
-        clone() {
-          const v = new _View(this.width, this.height, this.pxPerUnit);
-          v.cx = this.cx;
-          v.cy = this.cy;
-          return v;
-        }
+  var MIN_PX_PER_UNIT = 0.01;
+  var MAX_PX_PER_UNIT = 1e5;
+  var SCALE_PRESETS = [0.1, 1, 10];
+  var View = class _View {
+    cx = 0;
+    cy = 0;
+    pxPerUnit;
+    width;
+    height;
+    constructor(width = 800, height = 800, pxPerUnit = 40) {
+      this.width = width;
+      this.height = height;
+      this.pxPerUnit = clamp(pxPerUnit, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
+    }
+    /** Old style scale value (units per pixel). */
+    get scale() {
+      return 1 / this.pxPerUnit;
+    }
+    setScale(scale) {
+      if (!(scale > 0) || !Number.isFinite(scale)) throw new Error("scale must be a positive number");
+      this.pxPerUnit = clamp(1 / scale, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
+    }
+    resize(width, height) {
+      this.width = width;
+      this.height = height;
+    }
+    /** Screen pixel -> unit coordinates (y points up). */
+    toUnit(px, py) {
+      return {
+        x: this.cx + (px - this.width / 2) / this.pxPerUnit,
+        y: this.cy - (py - this.height / 2) / this.pxPerUnit
       };
     }
-  });
+    /** Unit coordinates -> screen pixel. */
+    toPixel(x, y) {
+      return {
+        x: this.width / 2 + (x - this.cx) * this.pxPerUnit,
+        y: this.height / 2 - (y - this.cy) * this.pxPerUnit
+      };
+    }
+    get xMin() {
+      return this.cx - this.width / 2 / this.pxPerUnit;
+    }
+    get xMax() {
+      return this.cx + this.width / 2 / this.pxPerUnit;
+    }
+    get yMin() {
+      return this.cy - this.height / 2 / this.pxPerUnit;
+    }
+    get yMax() {
+      return this.cy + this.height / 2 / this.pxPerUnit;
+    }
+    /** Zoom by a factor (> 1 zooms in); the unit under (px, py) stays under the cursor. */
+    zoomAt(px, py, factor2) {
+      if (!(factor2 > 0) || !Number.isFinite(factor2)) return;
+      const before = this.toUnit(px, py);
+      this.pxPerUnit = clamp(this.pxPerUnit * factor2, MIN_PX_PER_UNIT, MAX_PX_PER_UNIT);
+      const after = this.toUnit(px, py);
+      this.cx += before.x - after.x;
+      this.cy += before.y - after.y;
+    }
+    /** Drag by a pixel distance: the content follows the mouse. */
+    panBy(dxPx, dyPx) {
+      this.cx -= dxPx / this.pxPerUnit;
+      this.cy += dyPx / this.pxPerUnit;
+    }
+    reset() {
+      this.cx = 0;
+      this.cy = 0;
+      this.pxPerUnit = 40;
+    }
+    clone() {
+      const v = new _View(this.width, this.height, this.pxPerUnit);
+      v.cx = this.cx;
+      v.cy = this.cy;
+      return v;
+    }
+  };
 
   // src/core/sampler.ts
   function sampleCurve(curve, view, opts = {}) {
@@ -410,167 +367,151 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     }
     return segments;
   }
-  var init_sampler = __esm({
-    "src/core/sampler.ts"() {
-      "use strict";
-      init_params();
-    }
-  });
 
   // src/core/manager.ts
+  var CurveManager = class {
+    view;
+    curves = [];
+    current = null;
+    listeners = [];
+    lineSize = 1;
+    counter = 0;
+    // ids per manager, not global (keeps tests independent)
+    added = 0;
+    constructor(view = new View()) {
+      this.view = view;
+    }
+    addListener(l) {
+      this.listeners.push(l);
+    }
+    removeListener(l) {
+      this.listeners = this.listeners.filter((x) => x !== l);
+    }
+    emit(fn) {
+      for (const l of [...this.listeners]) fn(l);
+    }
+    get all() {
+      return this.curves;
+    }
+    get currentCurve() {
+      return this.current;
+    }
+    get allLineSize() {
+      return this.lineSize;
+    }
+    /** Name the next added curve gets when none is given. */
+    get nextName() {
+      return `Curve${this.counter + 1}`;
+    }
+    /** Colour the next added curve will get (for the preview in the Add panel). */
+    get nextColor() {
+      return nextColor(this.added);
+    }
+    getById(id) {
+      return this.curves.find((c2) => c2.id === id);
+    }
+    getByName(name) {
+      return this.curves.find((c2) => c2.name === name);
+    }
+    /** Creates a curve, makes it current and tells the listeners. */
+    addCurve(definition, name, params, color) {
+      this.counter++;
+      const id = `c${this.counter}`;
+      const label = name && name.trim() !== "" ? name.trim() : `Curve${this.counter}`;
+      const curve = new Curve(id, label, definition, color ?? nextColor(this.added), this.lineSize);
+      this.added++;
+      if (params) for (const [k, v] of Object.entries(params)) curve.setParam(k, v);
+      this.curves.push(curve);
+      this.emit((l) => l.curveAdded?.(curve));
+      this.setCurrentCurve(curve);
+      return curve;
+    }
+    /** Removes a curve; the first remaining curve becomes current (like the old version). */
+    removeCurve(curve) {
+      if (!curve || !this.curves.includes(curve)) return;
+      this.curves = this.curves.filter((c2) => c2 !== curve);
+      this.emit((l) => l.curveRemoved?.(curve));
+      if (this.current === curve) this.setCurrentCurve(this.curves[0] ?? null);
+    }
+    removeCurrentCurve() {
+      this.removeCurve(this.current);
+    }
+    removeAll() {
+      for (const c2 of [...this.curves]) this.removeCurve(c2);
+    }
+    setCurrentCurve(curve) {
+      if (curve !== null && !this.curves.includes(curve)) throw new Error("curve does not belong to this manager");
+      this.current = curve;
+      this.emit((l) => l.currentCurveChanged?.(curve));
+    }
+    setCurrentCurveById(id) {
+      this.setCurrentCurve(this.getById(id) ?? null);
+      return this.current;
+    }
+    renameCurve(curve, name) {
+      const n = name.trim();
+      if (n === "") throw new Error("curve name must not be empty");
+      curve.name = n;
+      this.emit((l) => l.curveChanged?.(curve));
+    }
+    setCurveColor(curve, color) {
+      if (!isValidColor(color)) throw new Error(`unknown colour "${color}"`);
+      curve.color = color;
+      this.emit((l) => l.curveChanged?.(curve));
+    }
+    setCurveLineSize(curve, size) {
+      curve.lineSize = checkLineSize(size);
+      this.emit((l) => l.curveChanged?.(curve));
+    }
+    setAllLineSize(size) {
+      this.lineSize = checkLineSize(size);
+      for (const c2 of this.curves) {
+        c2.lineSize = this.lineSize;
+        this.emit((l) => l.curveChanged?.(c2));
+      }
+    }
+    /** Replaces the definition areas of x; at least one valid area is needed. */
+    setCurveAreas(curve, areas) {
+      const clean = normalizeAreas(areas);
+      if (clean.length === 0) throw new Error("a curve needs at least one valid area");
+      curve.areas = clean;
+      this.emit((l) => l.curveChanged?.(curve));
+    }
+    setCurveParam(curve, name, value) {
+      const v = curve.setParam(name, value);
+      this.emit((l) => l.curveChanged?.(curve));
+      return v;
+    }
+    /** Old "Scale": units per pixel (0.1, 1, 10 in the old toolbox). */
+    setScale(scale) {
+      this.view.setScale(scale);
+      this.emit((l) => l.viewChanged?.(this.view));
+    }
+    /** Sets centre and zoom in one step (used when a curve set is loaded). */
+    setView(cx, cy, pxPerUnit) {
+      if (!Number.isFinite(cx) || !Number.isFinite(cy) || !(pxPerUnit > 0)) throw new Error("invalid view");
+      this.view.cx = cx;
+      this.view.cy = cy;
+      this.view.setScale(1 / pxPerUnit);
+      this.emit((l) => l.viewChanged?.(this.view));
+    }
+    zoomAt(px, py, factor2) {
+      this.view.zoomAt(px, py, factor2);
+      this.emit((l) => l.viewChanged?.(this.view));
+    }
+    panBy(dxPx, dyPx) {
+      this.view.panBy(dxPx, dyPx);
+      this.emit((l) => l.viewChanged?.(this.view));
+    }
+    resetView() {
+      this.view.reset();
+      this.emit((l) => l.viewChanged?.(this.view));
+    }
+  };
   function checkLineSize(size) {
     if (!Number.isInteger(size) || size < 1 || size > 20) throw new Error("line size must be a whole number from 1 to 20");
     return size;
   }
-  var CurveManager;
-  var init_manager = __esm({
-    "src/core/manager.ts"() {
-      "use strict";
-      init_curve();
-      init_params();
-      init_palette();
-      init_view();
-      CurveManager = class {
-        view;
-        curves = [];
-        current = null;
-        listeners = [];
-        lineSize = 1;
-        counter = 0;
-        // ids per manager, not global (keeps tests independent)
-        added = 0;
-        constructor(view = new View()) {
-          this.view = view;
-        }
-        addListener(l) {
-          this.listeners.push(l);
-        }
-        removeListener(l) {
-          this.listeners = this.listeners.filter((x) => x !== l);
-        }
-        emit(fn) {
-          for (const l of [...this.listeners]) fn(l);
-        }
-        get all() {
-          return this.curves;
-        }
-        get currentCurve() {
-          return this.current;
-        }
-        get allLineSize() {
-          return this.lineSize;
-        }
-        /** Name the next added curve gets when none is given. */
-        get nextName() {
-          return `Curve${this.counter + 1}`;
-        }
-        /** Colour the next added curve will get (for the preview in the Add panel). */
-        get nextColor() {
-          return nextColor(this.added);
-        }
-        getById(id) {
-          return this.curves.find((c2) => c2.id === id);
-        }
-        getByName(name) {
-          return this.curves.find((c2) => c2.name === name);
-        }
-        /** Creates a curve, makes it current and tells the listeners. */
-        addCurve(definition, name, params, color) {
-          this.counter++;
-          const id = `c${this.counter}`;
-          const label = name && name.trim() !== "" ? name.trim() : `Curve${this.counter}`;
-          const curve = new Curve(id, label, definition, color ?? nextColor(this.added), this.lineSize);
-          this.added++;
-          if (params) for (const [k, v] of Object.entries(params)) curve.setParam(k, v);
-          this.curves.push(curve);
-          this.emit((l) => l.curveAdded?.(curve));
-          this.setCurrentCurve(curve);
-          return curve;
-        }
-        /** Removes a curve; the first remaining curve becomes current (like the old version). */
-        removeCurve(curve) {
-          if (!curve || !this.curves.includes(curve)) return;
-          this.curves = this.curves.filter((c2) => c2 !== curve);
-          this.emit((l) => l.curveRemoved?.(curve));
-          if (this.current === curve) this.setCurrentCurve(this.curves[0] ?? null);
-        }
-        removeCurrentCurve() {
-          this.removeCurve(this.current);
-        }
-        removeAll() {
-          for (const c2 of [...this.curves]) this.removeCurve(c2);
-        }
-        setCurrentCurve(curve) {
-          if (curve !== null && !this.curves.includes(curve)) throw new Error("curve does not belong to this manager");
-          this.current = curve;
-          this.emit((l) => l.currentCurveChanged?.(curve));
-        }
-        setCurrentCurveById(id) {
-          this.setCurrentCurve(this.getById(id) ?? null);
-          return this.current;
-        }
-        renameCurve(curve, name) {
-          const n = name.trim();
-          if (n === "") throw new Error("curve name must not be empty");
-          curve.name = n;
-          this.emit((l) => l.curveChanged?.(curve));
-        }
-        setCurveColor(curve, color) {
-          if (!isValidColor(color)) throw new Error(`unknown colour "${color}"`);
-          curve.color = color;
-          this.emit((l) => l.curveChanged?.(curve));
-        }
-        setCurveLineSize(curve, size) {
-          curve.lineSize = checkLineSize(size);
-          this.emit((l) => l.curveChanged?.(curve));
-        }
-        setAllLineSize(size) {
-          this.lineSize = checkLineSize(size);
-          for (const c2 of this.curves) {
-            c2.lineSize = this.lineSize;
-            this.emit((l) => l.curveChanged?.(c2));
-          }
-        }
-        /** Replaces the definition areas of x; at least one valid area is needed. */
-        setCurveAreas(curve, areas) {
-          const clean = normalizeAreas(areas);
-          if (clean.length === 0) throw new Error("a curve needs at least one valid area");
-          curve.areas = clean;
-          this.emit((l) => l.curveChanged?.(curve));
-        }
-        setCurveParam(curve, name, value) {
-          const v = curve.setParam(name, value);
-          this.emit((l) => l.curveChanged?.(curve));
-          return v;
-        }
-        /** Old "Scale": units per pixel (0.1, 1, 10 in the old toolbox). */
-        setScale(scale) {
-          this.view.setScale(scale);
-          this.emit((l) => l.viewChanged?.(this.view));
-        }
-        /** Sets centre and zoom in one step (used when a curve set is loaded). */
-        setView(cx, cy, pxPerUnit) {
-          if (!Number.isFinite(cx) || !Number.isFinite(cy) || !(pxPerUnit > 0)) throw new Error("invalid view");
-          this.view.cx = cx;
-          this.view.cy = cy;
-          this.view.setScale(1 / pxPerUnit);
-          this.emit((l) => l.viewChanged?.(this.view));
-        }
-        zoomAt(px, py, factor2) {
-          this.view.zoomAt(px, py, factor2);
-          this.emit((l) => l.viewChanged?.(this.view));
-        }
-        panBy(dxPx, dyPx) {
-          this.view.panBy(dxPx, dyPx);
-          this.emit((l) => l.viewChanged?.(this.view));
-        }
-        resetView() {
-          this.view.reset();
-          this.emit((l) => l.viewChanged?.(this.view));
-        }
-      };
-    }
-  });
 
   // src/core/grid.ts
   function niceStep(pxPerUnit, minPx = 25) {
@@ -602,13 +543,12 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   function positionDecimals(pxPerUnit) {
     return Math.max(0, Math.min(8, Math.ceil(Math.log10(pxPerUnit) - 1e-9)));
   }
-  var init_grid = __esm({
-    "src/core/grid.ts"() {
-      "use strict";
-    }
-  });
 
   // src/core/files.ts
+  var FORMAT = "curves";
+  var VERSION = 1;
+  var MIN_LINE_SIZE = 1;
+  var MAX_LINE_SIZE = 20;
   function areasToData(areas) {
     return areas.map((a) => ({
       min: Number.isFinite(a.min) ? a.min : null,
@@ -678,9 +618,24 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     const cur = set2.current !== void 0 ? m.getByName(set2.current) : void 0;
     if (cur) m.setCurrentCurve(cur);
   }
+  var TOP_KEYS = ["format", "version", "view", "current", "curves"];
+  var CURVE_KEYS = ["definition", "name", "color", "lineSize", "params", "areas"];
   function isObject(v) {
     return typeof v === "object" && v !== null && !Array.isArray(v);
   }
+  var FIELD_HINTS = {
+    format: `Always "${FORMAT}".`,
+    version: `File format version, currently ${VERSION}.`,
+    "view.cx": "x of the view centre in units.",
+    "view.cy": "y of the view centre in units.",
+    "view.pxPerUnit": `Zoom in pixels per unit, ${MIN_PX_PER_UNIT} to ${MAX_PX_PER_UNIT}. The old Scale is 1 divided by this (Scale 0.1 = 10).`,
+    current: "Name of the current curve (optional).",
+    definition: `Curve family: ${definitions.map((d) => d.id).join(", ")}.`,
+    name: "Name of the curve, must not be empty. Names may repeat, but unique names are easier to use in the console.",
+    color: `A palette name (${palette.map((p) => p.name).join(", ")}) or #rrggbb.`,
+    lineSize: `Line width in pixels, whole number ${MIN_LINE_SIZE} to ${MAX_LINE_SIZE}.`,
+    areas: 'Where x is defined: min..max, several separated by ";". An empty bound is unbounded, ".." is everything. Example: -5..-1; 1..5'
+  };
   function factorHint(def, name) {
     const p = factorsOf(def).find((f) => f.name === name);
     if (!p) return "";
@@ -798,36 +753,9 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     if (typeof raw.current === "string" && names.has(raw.current)) set2.current = raw.current;
     return { errors, notes, set: set2 };
   }
-  var FORMAT, VERSION, MIN_LINE_SIZE, MAX_LINE_SIZE, TOP_KEYS, CURVE_KEYS, FIELD_HINTS;
-  var init_files = __esm({
-    "src/core/files.ts"() {
-      "use strict";
-      init_definition();
-      init_palette();
-      init_view();
-      FORMAT = "curves";
-      VERSION = 1;
-      MIN_LINE_SIZE = 1;
-      MAX_LINE_SIZE = 20;
-      TOP_KEYS = ["format", "version", "view", "current", "curves"];
-      CURVE_KEYS = ["definition", "name", "color", "lineSize", "params", "areas"];
-      FIELD_HINTS = {
-        format: `Always "${FORMAT}".`,
-        version: `File format version, currently ${VERSION}.`,
-        "view.cx": "x of the view centre in units.",
-        "view.cy": "y of the view centre in units.",
-        "view.pxPerUnit": `Zoom in pixels per unit, ${MIN_PX_PER_UNIT} to ${MAX_PX_PER_UNIT}. The old Scale is 1 divided by this (Scale 0.1 = 10).`,
-        current: "Name of the current curve (optional).",
-        definition: `Curve family: ${definitions.map((d) => d.id).join(", ")}.`,
-        name: "Name of the curve, must not be empty. Names may repeat, but unique names are easier to use in the console.",
-        color: `A palette name (${palette.map((p) => p.name).join(", ")}) or #rrggbb.`,
-        lineSize: `Line width in pixels, whole number ${MIN_LINE_SIZE} to ${MAX_LINE_SIZE}.`,
-        areas: 'Where x is defined: min..max, several separated by ";". An empty bound is unbounded, ".." is everything. Example: -5..-1; 1..5'
-      };
-    }
-  });
 
   // src/core/samples.ts
+  var ALL = [{ min: null, max: null }];
   function c(definition, name, color, params, lineSize = 2, areas = ALL) {
     return { definition, name, color, lineSize, params, areas };
   }
@@ -836,87 +764,297 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     if (current) s.current = current;
     return s;
   }
-  function emptySet() {
-    return { format: FORMAT, version: VERSION, view: { cx: 0, cy: 0, pxPerUnit: 40 }, curves: [] };
-  }
-  function getSample(id) {
-    return samples.find((s) => s.id === id);
-  }
-  var ALL, samples;
-  var init_samples = __esm({
-    "src/core/samples.ts"() {
-      "use strict";
-      init_files();
-      ALL = [{ min: null, max: null }];
-      samples = [
-        {
-          id: "lines",
-          name: "01 Lines",
-          description: "Three first degree polynomials: slope a and offset b.",
-          set: set([
-            c("poly1", "Rising", "blue", { a: 1, b: 0 }),
-            c("poly1", "Falling", "red", { a: -0.5, b: 2 }),
-            c("poly1", "Steep", "green", { a: 3, b: -4 })
-          ], "Rising")
-        },
-        {
-          id: "parabolas",
-          name: "02 Parabolas",
-          description: "y = a x^2 with different a: wider, narrower, opening downwards.",
-          set: set([
-            c("poly2", "a=1", "blue", { a: 1, b: 0, c: 0 }),
-            c("poly2", "a=0.25", "orange", { a: 0.25, b: 0, c: 0 }),
-            c("poly2", "a=-0.5", "red", { a: -0.5, b: 0, c: 0 }),
-            c("poly2", "shifted", "purple", { a: 0.5, b: -2, c: 1 })
-          ], "a=1")
-        },
-        {
-          id: "roots",
-          name: "03 Roots",
-          description: "A parabola with roots at -3 and 1, a cubic with roots at -2, 0 and 2, and the x axis as a line.",
-          set: set([
-            c("poly2", "Roots -3 and 1", "red", { a: 1, b: 2, c: -3 }),
-            c("poly3", "Roots -2, 0, 2", "green", { a: 1, b: 0, c: -4, d: 0 }),
-            c("poly1", "x axis", "gray", { a: 0, b: 0 }, 1)
-          ], "Roots -3 and 1")
-        },
-        {
-          id: "cubics",
-          name: "04 Cubics",
-          description: "Third degree polynomials: S shape, two turning points and a flat spot.",
-          set: set([
-            c("poly3", "S shape", "blue", { a: 0.25, b: 0, c: 0, d: 0 }),
-            c("poly3", "Two turns", "teal", { a: 0.3, b: 0, c: -3, d: 1 }),
-            c("poly3", "Flat spot", "pink", { a: -0.2, b: 0, c: 0, d: 2 })
-          ], "S shape")
-        },
-        {
-          id: "gaps",
-          name: "05 Definition areas",
-          description: "Curves that are defined only on parts of x: one interval, and two intervals with a gap.",
-          set: set([
-            c("poly2", "On -3..3", "orange", { a: -0.5, b: 0, c: 4 }, 3, [{ min: -3, max: 3 }]),
-            c("poly1", "Two pieces", "purple", { a: 1, b: -1 }, 3, [{ min: -8, max: -2 }, { min: 2, max: 8 }]),
-            c("poly3", "Right half", "teal", { a: 0.1, b: 0, c: -1, d: 0 }, 2, [{ min: 0, max: null }])
-          ], "On -3..3")
-        },
-        {
-          id: "oldscale",
-          name: "06 Old scale 1",
-          description: "The old default zoom (Scale 1, one pixel per unit) with flat curves over a wide range.",
-          set: set([
-            c("poly2", "Wide parabola", "blue", { a: 4e-3, b: 0, c: -10 }),
-            c("poly3", "Wide cubic", "red", { a: 1e-5, b: 0, c: -0.5, d: 0 }),
-            c("poly1", "Slope", "green", { a: 0.5, b: 10 })
-          ], "Wide parabola", 1)
-        }
-      ];
+  var samples = [
+    {
+      id: "lines",
+      name: "01 Lines",
+      description: "Three first degree polynomials: slope a and offset b.",
+      set: set([
+        c("poly1", "Rising", "blue", { a: 1, b: 0 }),
+        c("poly1", "Falling", "red", { a: -0.5, b: 2 }),
+        c("poly1", "Steep", "green", { a: 3, b: -4 })
+      ], "Rising")
+    },
+    {
+      id: "parabolas",
+      name: "02 Parabolas",
+      description: "y = a x^2 with different a: wider, narrower, opening downwards.",
+      set: set([
+        c("poly2", "a=1", "blue", { a: 1, b: 0, c: 0 }),
+        c("poly2", "a=0.25", "orange", { a: 0.25, b: 0, c: 0 }),
+        c("poly2", "a=-0.5", "red", { a: -0.5, b: 0, c: 0 }),
+        c("poly2", "shifted", "purple", { a: 0.5, b: -2, c: 1 })
+      ], "a=1")
+    },
+    {
+      id: "roots",
+      name: "03 Roots",
+      description: "A parabola with roots at -3 and 1, a cubic with roots at -2, 0 and 2, and the x axis as a line.",
+      set: set([
+        c("poly2", "Roots -3 and 1", "red", { a: 1, b: 2, c: -3 }),
+        c("poly3", "Roots -2, 0, 2", "green", { a: 1, b: 0, c: -4, d: 0 }),
+        c("poly1", "x axis", "gray", { a: 0, b: 0 }, 1)
+      ], "Roots -3 and 1")
+    },
+    {
+      id: "cubics",
+      name: "04 Cubics",
+      description: "Third degree polynomials: S shape, two turning points and a flat spot.",
+      set: set([
+        c("poly3", "S shape", "blue", { a: 0.25, b: 0, c: 0, d: 0 }),
+        c("poly3", "Two turns", "teal", { a: 0.3, b: 0, c: -3, d: 1 }),
+        c("poly3", "Flat spot", "pink", { a: -0.2, b: 0, c: 0, d: 2 })
+      ], "S shape")
+    },
+    {
+      id: "gaps",
+      name: "05 Definition areas",
+      description: "Curves that are defined only on parts of x: one interval, and two intervals with a gap.",
+      set: set([
+        c("poly2", "On -3..3", "orange", { a: -0.5, b: 0, c: 4 }, 3, [{ min: -3, max: 3 }]),
+        c("poly1", "Two pieces", "purple", { a: 1, b: -1 }, 3, [{ min: -8, max: -2 }, { min: 2, max: 8 }]),
+        c("poly3", "Right half", "teal", { a: 0.1, b: 0, c: -1, d: 0 }, 2, [{ min: 0, max: null }])
+      ], "On -3..3")
+    },
+    {
+      id: "oldscale",
+      name: "06 Old scale 1",
+      description: "The old default zoom (Scale 1, one pixel per unit) with flat curves over a wide range.",
+      set: set([
+        c("poly2", "Wide parabola", "blue", { a: 4e-3, b: 0, c: -10 }),
+        c("poly3", "Wide cubic", "red", { a: 1e-5, b: 0, c: -0.5, d: 0 }),
+        c("poly1", "Slope", "green", { a: 0.5, b: 10 })
+      ], "Wide parabola", 1)
     }
-  });
+  ];
+
+  // src/core/workspace.ts
+  var MAX_WINDOWS = 12;
+  var Workspace = class {
+    list = [];
+    current;
+    listeners = [];
+    counter = 0;
+    // ids per workspace
+    /** A workspace always has at least one window. */
+    constructor(firstName = "Window1") {
+      this.current = this.create(firstName);
+      this.list.push(this.current);
+    }
+    addListener(l) {
+      this.listeners.push(l);
+    }
+    emit(fn) {
+      for (const l of [...this.listeners]) fn(l);
+    }
+    create(name, manager2 = new CurveManager()) {
+      const clean = name.trim();
+      if (!clean) throw new Error("a window needs a name");
+      if (this.list.some((w) => w.name === clean)) throw new Error(`the name "${clean}" is already used by another window`);
+      return { id: `w${++this.counter}`, name: clean, manager: manager2 };
+    }
+    get windows() {
+      return this.list;
+    }
+    get active() {
+      return this.current;
+    }
+    getById(id) {
+      return this.list.find((w) => w.id === id);
+    }
+    getByName(name) {
+      return this.list.find((w) => w.name === name);
+    }
+    /** Window1, Window2, ... the first name not in use; or base, base 2, base 3 for a given base. */
+    uniqueName(base) {
+      if (base === void 0) {
+        let n2 = this.counter + 1;
+        while (this.getByName(`Window${n2}`)) n2++;
+        return `Window${n2}`;
+      }
+      const b = base.trim() || "Window";
+      if (!this.getByName(b)) return b;
+      let n = 2;
+      while (this.getByName(`${b} ${n}`)) n++;
+      return `${b} ${n}`;
+    }
+    /** Adds a window and makes it the active one. */
+    add(name, manager2) {
+      if (this.list.length >= MAX_WINDOWS) throw new Error(`at most ${MAX_WINDOWS} windows`);
+      const w = this.create(name ?? this.uniqueName(), manager2);
+      this.list.push(w);
+      this.emit((l) => l.windowAdded?.(w));
+      this.setActive(w);
+      return w;
+    }
+    /** Removes a window; the neighbour becomes active when the active one goes. */
+    remove(w) {
+      const i = this.list.indexOf(w);
+      if (i < 0) throw new Error("unknown window");
+      if (this.list.length === 1) throw new Error("the last window cannot be closed");
+      this.list.splice(i, 1);
+      this.emit((l) => l.windowRemoved?.(w));
+      if (this.current === w) this.setActive(this.list[Math.min(i, this.list.length - 1)]);
+    }
+    rename(w, name) {
+      const clean = name.trim();
+      if (!clean) throw new Error("a window needs a name");
+      if (this.list.some((x) => x !== w && x.name === clean)) throw new Error(`the name "${clean}" is already used by another window`);
+      if (w.name === clean) return;
+      w.name = clean;
+      this.emit((l) => l.windowRenamed?.(w));
+    }
+    /** Moves a window to a new place in the list (the order of the window list). */
+    move(w, toIndex) {
+      const i = this.list.indexOf(w);
+      if (i < 0) throw new Error("unknown window");
+      const j = Math.max(0, Math.min(this.list.length - 1, toIndex));
+      if (i === j) return;
+      this.list.splice(i, 1);
+      this.list.splice(j, 0, w);
+      this.emit((l) => l.windowMoved?.(w));
+    }
+    setActive(w) {
+      if (!this.list.includes(w)) throw new Error("unknown window");
+      if (this.current === w) return;
+      this.current = w;
+      this.emit((l) => l.activeChanged?.(w));
+    }
+    setActiveById(id) {
+      const w = this.getById(id);
+      if (!w) throw new Error(`no window ${id}`);
+      this.setActive(w);
+    }
+    /** Replaces all windows by new ones with these names (new managers). The first becomes active. */
+    replaceAll(names) {
+      if (names.length < 1 || names.length > MAX_WINDOWS) throw new Error(`a workspace needs 1 to ${MAX_WINDOWS} windows`);
+      if (new Set(names.map((n) => n.trim())).size !== names.length) throw new Error("window names must be different");
+      const old = this.list;
+      this.list = [];
+      const fresh = names.map((n) => {
+        const w = this.create(n);
+        this.list.push(w);
+        return w;
+      });
+      for (const w of fresh) this.emit((l) => l.windowAdded?.(w));
+      this.current = fresh[0];
+      for (const w of old) this.emit((l) => l.windowRemoved?.(w));
+      this.emit((l) => l.activeChanged?.(fresh[0]));
+      return fresh;
+    }
+  };
+
+  // src/core/workspacefile.ts
+  var WORKSPACE_FORMAT = "curves-workspace";
+  var WORKSPACE_VERSION = 1;
+  var MIN_WINDOW_SIZE = 160;
+  function isObject2(v) {
+    return typeof v === "object" && v !== null && !Array.isArray(v);
+  }
+  function safeFileName(name, fallback) {
+    const s = name.replace(/[^\p{L}\p{N} ._-]/gu, "").trim().replace(/^\.+/, "");
+    return s || fallback;
+  }
+  function stringifyWorkspace(w) {
+    return JSON.stringify(w, null, 2);
+  }
+  function checkWorkspaceValue(raw) {
+    const errors = [];
+    const notes = [];
+    const err = (path, message) => errors.push({ path, message });
+    const note = (path, message) => notes.push({ path, message });
+    const fail = () => ({ errors, notes, workspace: null });
+    if (!isObject2(raw)) {
+      err("$", "the file must contain one JSON object");
+      return fail();
+    }
+    if (raw.format !== WORKSPACE_FORMAT) err("format", `must be "${WORKSPACE_FORMAT}"`);
+    if (raw.version !== WORKSPACE_VERSION) err("version", `must be ${WORKSPACE_VERSION}`);
+    if (raw.active !== void 0 && typeof raw.active !== "string") err("active", "must be a text");
+    const windows2 = [];
+    if (!Array.isArray(raw.windows)) err("windows", "must be a list");
+    else if (raw.windows.length < 1) err("windows", "needs at least one window");
+    else if (raw.windows.length > MAX_WINDOWS) err("windows", `at most ${MAX_WINDOWS} windows`);
+    else {
+      const names = /* @__PURE__ */ new Set();
+      raw.windows.forEach((item, i) => {
+        const p = `windows[${i}]`;
+        if (!isObject2(item)) return err(p, "must be an object with name and set");
+        let ok = true;
+        const name = typeof item.name === "string" ? item.name.trim() : "";
+        if (!name) {
+          err(`${p}.name`, "must not be empty");
+          ok = false;
+        } else if (names.has(name)) {
+          err(`${p}.name`, `"${name}" is used by another window, names must be different`);
+          ok = false;
+        }
+        names.add(name);
+        let bounds;
+        if (item.bounds !== void 0) {
+          const b = item.bounds;
+          if (!isObject2(b) || ["x", "y", "w", "h"].some((k) => typeof b[k] !== "number" || !Number.isFinite(b[k]))) {
+            err(`${p}.bounds`, "must be an object with finite numbers x, y, w and h");
+            ok = false;
+          } else {
+            let w = b.w;
+            let h2 = b.h;
+            if (w < MIN_WINDOW_SIZE || h2 < MIN_WINDOW_SIZE) {
+              note(`${p}.bounds`, `size will be at least ${MIN_WINDOW_SIZE}`);
+              w = Math.max(w, MIN_WINDOW_SIZE);
+              h2 = Math.max(h2, MIN_WINDOW_SIZE);
+            }
+            bounds = { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(w), h: Math.round(h2) };
+          }
+        }
+        let grid;
+        if (item.grid !== void 0) {
+          const g = item.grid;
+          if (!isObject2(g) || typeof g.show !== "boolean" || typeof g.alt !== "boolean") {
+            err(`${p}.grid`, "must be an object with show and alt (true or false)");
+            ok = false;
+          } else grid = { show: g.show, alt: g.alt };
+        }
+        if (item.set === void 0) {
+          err(`${p}.set`, "missing, the curve set of this window");
+          return;
+        }
+        const r = checkCurveSet(JSON.stringify(item.set));
+        for (const e of r.errors) err(`${p}.set${e.path === "$" ? "" : "." + e.path}`, e.message);
+        for (const n of r.notes) note(`${p}.set.${n.path}`, n.message);
+        if (ok && r.set) windows2.push({ name, ...bounds ? { bounds } : {}, ...grid ? { grid } : {}, set: r.set });
+      });
+    }
+    for (const k of Object.keys(raw)) if (!["format", "version", "active", "windows"].includes(k)) note(k, "unknown key, ignored");
+    if (errors.length) return fail();
+    const ws2 = { format: WORKSPACE_FORMAT, version: WORKSPACE_VERSION, windows: windows2 };
+    if (typeof raw.active === "string") {
+      if (windows2.some((w) => w.name === raw.active)) ws2.active = raw.active;
+      else note("active", "no window with this name, the first window is used");
+    }
+    return { errors, notes, workspace: ws2 };
+  }
+  function checkWorkspace(text) {
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch (e) {
+      return { errors: [{ path: "$", message: `not valid JSON: ${e.message}` }], notes: [], workspace: null };
+    }
+    return checkWorkspaceValue(raw);
+  }
+  function fileKind(text) {
+    try {
+      const raw = JSON.parse(text);
+      if (isObject2(raw) && raw.format === WORKSPACE_FORMAT) return "workspace";
+    } catch {
+    }
+    return "curves";
+  }
 
   // src/core/settings.ts
   function defaultSettings() {
-    return { layout: {}, grid: { show: true, alt: false } };
+    return { layout: {}, workspace: null };
   }
   function parseSettings(raw) {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
@@ -930,92 +1068,9 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
         out.layout[id] = { x: Math.round(p.x), y: Math.round(p.y), open: p.open === true };
       }
     }
-    if (typeof r.grid === "object" && r.grid !== null) {
-      const g = r.grid;
-      if (typeof g.show === "boolean") out.grid.show = g.show;
-      if (typeof g.alt === "boolean") out.grid.alt = g.alt;
-    }
+    if (r.workspace !== void 0) out.workspace = checkWorkspaceValue(r.workspace).workspace;
     return out;
   }
-  var init_settings = __esm({
-    "src/core/settings.ts"() {
-      "use strict";
-    }
-  });
-
-  // src/core/index.ts
-  var core_exports = {};
-  __export(core_exports, {
-    Curve: () => Curve,
-    CurveManager: () => CurveManager,
-    FIELD_HINTS: () => FIELD_HINTS,
-    FORMAT: () => FORMAT,
-    MAX_LINE_SIZE: () => MAX_LINE_SIZE,
-    MAX_PX_PER_UNIT: () => MAX_PX_PER_UNIT,
-    MIN_LINE_SIZE: () => MIN_LINE_SIZE,
-    MIN_PX_PER_UNIT: () => MIN_PX_PER_UNIT,
-    SCALE_PRESETS: () => SCALE_PRESETS,
-    VERSION: () => VERSION,
-    View: () => View,
-    applyCurveSet: () => applyCurveSet,
-    areasMax: () => areasMax,
-    areasMin: () => areasMin,
-    areasToData: () => areasToData,
-    areasToText: () => areasToText,
-    axisTicks: () => axisTicks,
-    checkCurveSet: () => checkCurveSet,
-    clamp: () => clamp,
-    curveSetFromManager: () => curveSetFromManager,
-    dataToAreas: () => dataToAreas,
-    defaultSettings: () => defaultSettings,
-    defaultValues: () => defaultValues,
-    definitions: () => definitions,
-    emptySet: () => emptySet,
-    factorHint: () => factorHint,
-    factorsOf: () => factorsOf,
-    formatTick: () => formatTick,
-    getDefinition: () => getDefinition,
-    getSample: () => getSample,
-    intersectAreas: () => intersectAreas,
-    isValidColor: () => isValidColor,
-    nextColor: () => nextColor,
-    niceStep: () => niceStep,
-    normalizeAreas: () => normalizeAreas,
-    palette: () => palette,
-    parseAreasText: () => parseAreasText,
-    parseSettings: () => parseSettings,
-    poly1: () => poly1,
-    poly2: () => poly2,
-    poly3: () => poly3,
-    positionDecimals: () => positionDecimals,
-    renderFormula: () => renderFormula,
-    resolveColor: () => resolveColor,
-    sampleCurve: () => sampleCurve,
-    samples: () => samples,
-    stringifyCurveSet: () => stringifyCurveSet
-  });
-  var init_core = __esm({
-    "src/core/index.ts"() {
-      "use strict";
-      init_params();
-      init_definition();
-      init_palette();
-      init_curve();
-      init_view();
-      init_sampler();
-      init_manager();
-      init_grid();
-      init_files();
-      init_samples();
-      init_settings();
-    }
-  });
-
-  // src/ui.ts
-  init_core();
-
-  // src/ui/add.ts
-  init_core();
 
   // src/ui/dom.ts
   function append(el, children) {
@@ -1044,7 +1099,6 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   }
 
   // src/ui/factor.ts
-  init_core();
   function factorControl(param, value, onInput, hint = "") {
     const min = param.min ?? -10;
     const max = param.max ?? 10;
@@ -1144,8 +1198,86 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     panel.onHide = () => stage2.setPreview(null);
   }
 
-  // src/ui/control.ts
-  init_core();
+  // src/ui/active.ts
+  function createActive(ws2, stageOf) {
+    const listeners = [];
+    const gridCbs = [];
+    const switchCbs = [];
+    const anyCbs = [];
+    const attached = /* @__PURE__ */ new Set();
+    function attach(w) {
+      if (attached.has(w.id)) return;
+      attached.add(w.id);
+      const live = () => ws2.active === w;
+      const any = () => anyCbs.forEach((c2) => c2());
+      w.manager.addListener({
+        curveAdded: (c2) => {
+          if (live()) listeners.forEach((l) => l.curveAdded?.(c2));
+          any();
+        },
+        curveChanged: (c2) => {
+          if (live()) listeners.forEach((l) => l.curveChanged?.(c2));
+          any();
+        },
+        curveRemoved: (c2) => {
+          if (live()) listeners.forEach((l) => l.curveRemoved?.(c2));
+          any();
+        },
+        currentCurveChanged: (c2) => {
+          if (live()) listeners.forEach((l) => l.currentCurveChanged?.(c2));
+          any();
+        },
+        viewChanged: (v) => {
+          if (live()) listeners.forEach((l) => l.viewChanged?.(v));
+          any();
+        }
+      });
+      queueMicrotask(() => {
+        try {
+          stageOf(w).onGridChange(() => {
+            if (live()) gridCbs.forEach((c2) => c2());
+          });
+        } catch {
+        }
+      });
+    }
+    for (const w of ws2.windows) attach(w);
+    ws2.addListener({
+      windowAdded: attach,
+      activeChanged: (w) => {
+        const m = w.manager;
+        listeners.forEach((l) => {
+          l.currentCurveChanged?.(m.currentCurve);
+          l.viewChanged?.(m.view);
+        });
+        gridCbs.forEach((c2) => c2());
+        switchCbs.forEach((c2) => c2());
+      }
+    });
+    const manager2 = new Proxy({}, {
+      get(_t, key) {
+        if (key === "addListener") return (l) => listeners.push(l);
+        const m = ws2.active.manager;
+        const v = m[key];
+        return typeof v === "function" ? v.bind(m) : v;
+      }
+    });
+    const stage2 = new Proxy({}, {
+      get(_t, key) {
+        if (key === "onGridChange") return (cb) => gridCbs.push(cb);
+        if (key === "setPreview") {
+          return (c2) => {
+            if (c2 === null) for (const w of ws2.windows) stageOf(w).setPreview(null);
+            else stageOf(ws2.active).setPreview(c2);
+          };
+        }
+        const s = stageOf(ws2.active);
+        const v = s[key];
+        return typeof v === "function" ? v.bind(s) : v;
+      }
+    });
+    return { manager: manager2, stage: stage2, onSwitch: (cb) => switchCbs.push(cb), onAnyChange: (cb) => anyCbs.push(cb) };
+  }
 
   // src/ui/fileio.ts
   function api() {
@@ -1208,78 +1340,122 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   }
 
   // src/ui/control.ts
-  function setupControl(host2, manager2, editor2) {
+  function setupControl(host2, manager2, windows2, editor2) {
     const panel = host2.get("control");
+    const ws2 = windows2.ws;
     const combo = h("select", { class: "combo", title: "Current curve" });
     combo.addEventListener("change", () => manager2.setCurrentCurveById(combo.value));
+    const winCombo = h("select", { class: "combo", title: "Active window" });
+    winCombo.addEventListener("change", () => ws2.setActiveById(winCombo.value));
     const message = h("span", { class: "msg" });
-    const show = (id) => () => host2.get(id).toggle();
-    const openFile = async () => {
-      const f = await pickFile();
-      if (!f) return;
-      const r = checkCurveSet(f.text);
-      if (r.set) {
-        applyCurveSet(manager2, r.set);
-        editor2.refresh();
-        say(`Opened ${f.name}`);
-      } else {
-        editor2.loadText(f.text);
-        say(`${f.name} has errors, see the editor`);
-      }
-    };
-    const saveBtn = h("button", { title: "Save all curves as a JSON file", onclick: async () => {
-      const { curveSetFromManager: curveSetFromManager2, stringifyCurveSet: stringifyCurveSet2 } = await Promise.resolve().then(() => (init_core(), core_exports));
-      const err = await saveText("Curves.json", stringifyCurveSet2(curveSetFromManager2(manager2)));
-      say(err ?? "Saved Curves.json");
-    } }, "Save");
-    void getDownloads().then((d) => {
-      if (!d) saveBtn.style.display = "none";
-    });
-    const sampleSel = h("select", { title: "Ready-made curve sets" }, h("option", { value: "" }, "Samples\u2026"), ...samples.map((s) => h("option", { value: s.id, title: s.description }, s.name)));
-    sampleSel.addEventListener("change", () => {
-      const s = samples.find((x) => x.id === sampleSel.value);
-      sampleSel.value = "";
-      if (!s) return;
-      applyCurveSet(manager2, structuredClone(s.set));
-      editor2.refresh();
-      say(s.description);
-    });
     let timer;
     function say(t) {
       message.textContent = t;
       clearTimeout(timer);
-      timer = setTimeout(() => message.textContent = "", 5e3);
+      timer = setTimeout(() => message.textContent = "", 6e3);
     }
+    const show = (id) => () => host2.get(id).toggle();
+    async function openFile(asNew) {
+      const f = await pickFile();
+      if (!f) return;
+      if (fileKind(f.text) === "workspace") {
+        if (asNew) return say("That is a workspace file. Use Open\u2026 to replace all windows with it.");
+        const r2 = checkWorkspace(f.text);
+        if (!r2.workspace) {
+          const e = r2.errors[0];
+          return say(`${f.name}: ${e.path} ${e.message}${r2.errors.length > 1 ? ` (and ${r2.errors.length - 1} more)` : ""}`);
+        }
+        windows2.applyWorkspace(r2.workspace);
+        editor2.refresh();
+        return say(`Opened workspace ${f.name} with ${r2.workspace.windows.length} window(s)`);
+      }
+      const r = checkCurveSet(f.text);
+      if (!r.set) {
+        editor2.loadText(f.text);
+        return say(`${f.name} has errors, see the editor`);
+      }
+      if (asNew) {
+        const entry = windows2.newWindow(ws2.uniqueName(safeFileName(f.name.replace(/\.json$/i, ""), "Window")), r.set);
+        if (entry) say(`Opened ${f.name} in a new window`);
+      } else {
+        applyCurveSet(manager2, r.set);
+        say(`Opened ${f.name}`);
+      }
+      editor2.refresh();
+    }
+    const saveBtn = h("button", { title: "Save the curves of the active window as a JSON file", onclick: async () => {
+      const name = `${safeFileName(ws2.active.name, "Curves")}.json`;
+      const err = await saveText(name, stringifyCurveSet(curveSetFromManager(manager2)));
+      say(err ?? `Saved ${name}`);
+    } }, "Save");
+    const saveAllBtn = h("button", { title: "Save all windows (curves, positions, grid) as one workspace file", onclick: async () => {
+      const err = await saveText("Workspace.json", stringifyWorkspace(windows2.toData()));
+      say(err ?? "Saved Workspace.json");
+    } }, "Save all");
+    void getDownloads().then((d) => {
+      if (!d) saveBtn.style.display = saveAllBtn.style.display = "none";
+    });
+    const sampleSel = h("select", { title: "Ready-made curve sets" }, h("option", { value: "" }, "Samples\u2026"), ...samples.map((s) => h("option", { value: s.id, title: s.description }, s.name)));
+    const inNew = h("input", { type: "checkbox", id: "sampleNew" });
+    sampleSel.addEventListener("change", () => {
+      const s = samples.find((x) => x.id === sampleSel.value);
+      sampleSel.value = "";
+      if (!s) return;
+      if (inNew.checked) windows2.newWindow(ws2.uniqueName(s.name), structuredClone(s.set));
+      else applyCurveSet(manager2, structuredClone(s.set));
+      editor2.refresh();
+      say(s.description);
+    });
     panel.body.append(
       h(
         "div",
         { class: "buttons" },
-        h("button", { class: "primary", onclick: show("add"), title: "Add a new curve" }, "Add"),
+        h("button", { class: "primary", onclick: show("add"), title: "Add a new curve to the active window" }, "Add"),
         h("button", { onclick: () => manager2.removeCurrentCurve(), title: "Remove the current curve" }, "Remove"),
         combo,
         h("button", { onclick: show("curve"), title: "Properties of the current curve" }, "\u2026"),
-        h("button", { onclick: show("manager"), title: "Properties of all curves, grid and scale" }, "Props"),
+        h("button", { onclick: show("manager"), title: "Properties of the active window: line size, grid, scale" }, "Props"),
         h("button", { onclick: show("editor"), title: "Edit the curve set as form or JSON" }, "Editor"),
-        h("button", { onclick: openFile, title: "Open a JSON curve set" }, "Open\u2026"),
-        saveBtn,
         sampleSel,
+        h("label", { for: "sampleNew", class: "inl", title: "Open samples in a new window" }, inNew, "new window"),
         h("button", { onclick: show("help") }, "Help")
+      ),
+      h(
+        "div",
+        { class: "buttons" },
+        h("span", { class: "lbl" }, "Window"),
+        winCombo,
+        h("button", { onclick: () => windows2.newWindow(), title: "New empty window" }, "New"),
+        h("button", { onclick: () => windows2.close(ws2.active), title: "Close the active window" }, "Close"),
+        h("button", { onclick: () => windows2.of(ws2.active).startRename(), title: "Rename the active window (also double click on its title)" }, "Rename"),
+        h("span", { class: "sep" }),
+        h("button", { onclick: () => void openFile(false), title: "Open a curve set into the active window, or a workspace file for all windows" }, "Open\u2026"),
+        h("button", { onclick: () => void openFile(true), title: "Open a curve set in a new window" }, "Open as new\u2026"),
+        saveBtn,
+        saveAllBtn
       ),
       message
     );
-    function sync() {
+    function syncCurves() {
       clear(combo);
       for (const c2 of manager2.all) combo.appendChild(h("option", { value: c2.id }, c2.name));
       if (manager2.all.length === 0) combo.appendChild(h("option", { value: "" }, "(no curves)"));
       combo.value = manager2.currentCurve?.id ?? "";
       combo.disabled = manager2.all.length === 0;
     }
-    manager2.addListener({ curveAdded: sync, curveRemoved: sync, curveChanged: sync, currentCurveChanged: sync });
-    sync();
+    function syncWindows() {
+      clear(winCombo);
+      for (const w of ws2.windows) winCombo.appendChild(h("option", { value: w.id }, w.name));
+      winCombo.value = ws2.active.id;
+    }
+    manager2.addListener({ curveAdded: syncCurves, curveRemoved: syncCurves, curveChanged: syncCurves, currentCurveChanged: syncCurves });
+    ws2.addListener({ windowAdded: syncWindows, windowRemoved: syncWindows, windowRenamed: syncWindows, windowMoved: syncWindows, activeChanged: syncWindows });
+    syncCurves();
+    syncWindows();
+    return say;
   }
 
   // src/ui/curveprops.ts
-  init_core();
   function setupCurvePanel(panel, manager2) {
     let shown = null;
     let nameInput;
@@ -1402,8 +1578,7 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   }
 
   // src/ui/editor.ts
-  init_core();
-  function setupEditor(panel, manager2) {
+  function setupEditor(panel, manager2, fileName) {
     let dirty = false;
     let working = null;
     let check = { errors: [], notes: [], set: null };
@@ -1412,7 +1587,7 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     const form = h("div", { class: "eform" });
     const text = h("textarea", { class: "etext", spellcheck: false, wrap: "off" });
     const applyBtn = h("button", { class: "primary", title: "Use this curve set in the app", onclick: apply }, "Apply");
-    const saveBtn = h("button", { title: "Save the text as a JSON file", onclick: save }, "Save");
+    const saveBtn = h("button", { title: "Save the text as a JSON file", onclick: save2 }, "Save");
     const toggleBtn = h("button", { onclick: toggleText, title: "Hide or show the JSON text" }, "Hide text");
     panel.body.append(
       h(
@@ -1491,9 +1666,9 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
       applyCurveSet(manager2, check.set);
       refresh();
     }
-    async function save() {
+    async function save2() {
       if (check.errors.length) return;
-      const err = await saveText("Curves.json", text.value);
+      const err = await saveText(`${fileName()}.json`, text.value);
       if (err) status.appendChild(h("div", { class: "errs" }, err));
     }
     async function open() {
@@ -1671,7 +1846,6 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   }
 
   // src/ui/managerprops.ts
-  init_core();
   function setupManagerPanel(panel, manager2, stage2) {
     const lineSize = h("select", { title: "Line size of all curves" }, ...[1, 2, 3, 4, 5].map((n) => h("option", { value: String(n) }, String(n))));
     lineSize.addEventListener("change", () => manager2.setAllLineSize(Number(lineSize.value)));
@@ -1864,7 +2038,6 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   };
 
   // src/ui/storage.ts
-  init_core();
   var LS_KEY = "curves.settings";
   var TIMEOUT_MS = 1e4;
   function withTimeout(p, ms) {
@@ -1954,7 +2127,6 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   };
 
   // src/ui/stage.ts
-  init_core();
   function readTheme() {
     const cs = getComputedStyle(document.documentElement);
     const g = (n) => cs.getPropertyValue(n).trim();
@@ -2252,31 +2424,316 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     };
   }
 
+  // src/ui/graphwindow.ts
+  var MIN_SIZE = 160;
+  var zCounter = 1;
+  var GraphWindow = class {
+    el;
+    stage;
+    titleEl;
+    nameEl;
+    closeBtn;
+    container;
+    hooks;
+    entry;
+    ready = false;
+    constructor(entry, container, hooks, bounds) {
+      this.entry = entry;
+      this.container = container;
+      this.hooks = hooks;
+      const grid = h("canvas", { class: "l-grid" });
+      const curves = h("canvas", { class: "l-curves" });
+      const top = h("canvas", { class: "l-top" });
+      const stageEl = h("div", { class: "gwin-stage" }, grid, curves, top);
+      this.nameEl = h("span", { class: "gwin-name", title: "Double click to rename" }, entry.name);
+      this.closeBtn = h("button", { class: "gwin-close", title: "Close this window", onclick: () => hooks.onClose() }, "\xD7");
+      this.titleEl = h("div", { class: "gwin-title" }, this.nameEl, this.closeBtn);
+      this.el = h("div", { class: "gwin", dataset: { window: entry.id } }, this.titleEl, stageEl);
+      this.setBounds(bounds, false);
+      this.el.style.zIndex = String(++zCounter);
+      container.appendChild(this.el);
+      this.stage = createStage(entry.manager, stageEl, grid, curves, top);
+      this.el.addEventListener("pointerdown", () => {
+        hooks.onActivate();
+        this.bringToFront();
+      }, true);
+      this.titleEl.addEventListener("dblclick", (e) => {
+        if (!e.target.closest("button, input")) this.startRename();
+      });
+      let drag = null;
+      const title = this.titleEl;
+      title.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button, input") || e.button !== 0) return;
+        drag = { id: e.pointerId, px: e.clientX, py: e.clientY };
+        title.setPointerCapture(e.pointerId);
+        title.classList.add("dragging");
+      });
+      title.addEventListener("pointermove", (e) => {
+        if (!drag || drag.id !== e.pointerId) return;
+        const b = this.bounds();
+        this.setBounds({ ...b, x: b.x + e.clientX - drag.px, y: b.y + e.clientY - drag.py }, false);
+        drag.px = e.clientX;
+        drag.py = e.clientY;
+      });
+      const end = (e) => {
+        if (drag && drag.id === e.pointerId) {
+          drag = null;
+          title.classList.remove("dragging");
+          hooks.onBounds();
+        }
+      };
+      title.addEventListener("pointerup", end);
+      title.addEventListener("pointercancel", end);
+      new ResizeObserver(() => {
+        if (this.ready) hooks.onBounds();
+      }).observe(this.el);
+      requestAnimationFrame(() => this.ready = true);
+    }
+    bounds() {
+      return { x: this.el.offsetLeft, y: this.el.offsetTop, w: this.el.offsetWidth, h: this.el.offsetHeight };
+    }
+    setBounds(b, clampIt = true) {
+      const w = Math.max(MIN_SIZE, Math.round(b.w));
+      const hgt = Math.max(MIN_SIZE, Math.round(b.h));
+      let x = Math.round(b.x);
+      let y = Math.round(b.y);
+      if (clampIt) ({ x, y } = this.clampPosition(x, y, w));
+      this.el.style.left = `${x}px`;
+      this.el.style.top = `${y}px`;
+      this.el.style.width = `${w}px`;
+      this.el.style.height = `${hgt}px`;
+    }
+    clampPosition(x, y, w) {
+      const cw = this.container.clientWidth;
+      const ch = this.container.clientHeight;
+      if (cw <= 0 || ch <= 0) return { x, y };
+      return { x: Math.min(Math.max(x, 80 - w), Math.max(80 - w, cw - 80)), y: Math.min(Math.max(y, 0), Math.max(0, ch - 30)) };
+    }
+    /** Pulls the window back into view after the page got smaller. */
+    keepVisible() {
+      const b = this.bounds();
+      const p = this.clampPosition(b.x, b.y, b.w);
+      if (p.x !== b.x || p.y !== b.y) {
+        this.setBounds({ ...b, ...p }, false);
+        this.hooks.onBounds();
+      }
+    }
+    bringToFront() {
+      this.el.style.zIndex = String(++zCounter);
+    }
+    setActive(active2) {
+      this.el.classList.toggle("active", active2);
+      if (active2) this.bringToFront();
+    }
+    setName(name) {
+      this.nameEl.textContent = name;
+    }
+    setCloseEnabled(enabled) {
+      this.closeBtn.disabled = !enabled;
+      this.closeBtn.style.visibility = enabled ? "" : "hidden";
+    }
+    /** Inline rename: the name turns into a text field. */
+    startRename() {
+      if (this.titleEl.querySelector("input")) return;
+      const input = h("input", { type: "text", class: "gwin-rename", value: this.entry.name });
+      this.nameEl.style.display = "none";
+      this.titleEl.insertBefore(input, this.nameEl);
+      input.focus();
+      input.select();
+      let done = false;
+      const finish = (commit) => {
+        if (done) return;
+        done = true;
+        let err = null;
+        if (commit && input.value !== this.entry.name) err = this.hooks.onRename(input.value);
+        input.remove();
+        this.nameEl.style.display = "";
+        if (err) {
+          this.nameEl.title = err;
+          this.nameEl.classList.add("invalid");
+          setTimeout(() => this.nameEl.classList.remove("invalid"), 2500);
+        }
+      };
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") finish(true);
+        else if (e.key === "Escape") finish(false);
+      });
+      input.addEventListener("blur", () => finish(true));
+    }
+    destroy() {
+      clear(this.el);
+      this.el.remove();
+    }
+  };
+
+  // src/ui/windows.ts
+  var WindowsUi = class {
+    ws;
+    container;
+    map = /* @__PURE__ */ new Map();
+    /** Called when a name, position, size, grid option or the window list changed (for saving). */
+    onChange;
+    /** Called with an error text when a rename was refused. */
+    onMessage;
+    constructor(container, ws2) {
+      this.container = container;
+      this.ws = ws2;
+      for (const w of ws2.windows) this.build(w);
+      ws2.addListener({
+        windowAdded: (w) => {
+          if (!this.map.has(w.id)) this.build(w);
+          this.updateClose();
+          this.onChange?.();
+        },
+        windowRemoved: (w) => {
+          this.map.get(w.id)?.destroy();
+          this.map.delete(w.id);
+          this.updateClose();
+          this.onChange?.();
+        },
+        windowRenamed: (w) => {
+          this.map.get(w.id)?.setName(w.name);
+          this.onChange?.();
+        },
+        windowMoved: () => this.onChange?.(),
+        activeChanged: (w) => {
+          for (const [id, gw] of this.map) gw.setActive(id === w.id);
+          this.onChange?.();
+        }
+      });
+      this.map.get(ws2.active.id)?.setActive(true);
+      new ResizeObserver(() => {
+        for (const gw of this.map.values()) gw.keepVisible();
+      }).observe(container);
+    }
+    defaultBounds(index) {
+      const cw = this.container.clientWidth || 1e3;
+      const ch = this.container.clientHeight || 700;
+      if (index === 0) return { x: 0, y: 0, w: cw, h: ch };
+      const step = 32 * ((index - 1) % 8);
+      return { x: 40 + step, y: 160 + step, w: Math.min(520, Math.max(240, cw - 120)), h: Math.min(380, Math.max(200, ch - 200)) };
+    }
+    build(entry, bounds) {
+      const index = this.ws.windows.indexOf(entry);
+      const gw = new GraphWindow(
+        entry,
+        this.container,
+        {
+          onActivate: () => this.ws.setActive(entry),
+          onClose: () => this.close(entry),
+          onRename: (name) => {
+            try {
+              this.ws.rename(entry, name);
+              return null;
+            } catch (e) {
+              const m = e.message;
+              this.onMessage?.(m);
+              return m;
+            }
+          },
+          onBounds: () => this.onChange?.()
+        },
+        bounds ?? this.defaultBounds(index)
+      );
+      gw.stage.onGridChange(() => this.onChange?.());
+      this.map.set(entry.id, gw);
+      return gw;
+    }
+    updateClose() {
+      const many = this.ws.windows.length > 1;
+      for (const gw of this.map.values()) gw.setCloseEnabled(many);
+    }
+    of(entry) {
+      const gw = this.map.get(entry.id);
+      if (!gw) throw new Error(`no window ui for ${entry.name}`);
+      return gw;
+    }
+    close(entry) {
+      try {
+        this.ws.remove(entry);
+      } catch (e) {
+        this.onMessage?.(e.message);
+      }
+    }
+    /** New window, optionally with a curve set. Returns the entry or null with a message on failure. */
+    newWindow(name, set2) {
+      try {
+        const entry = this.ws.add(name);
+        if (set2) applyCurveSet(entry.manager, set2);
+        return entry;
+      } catch (e) {
+        this.onMessage?.(e.message);
+        return null;
+      }
+    }
+    /** Replaces all windows by the ones in the data. */
+    applyWorkspace(data) {
+      const fresh = this.ws.replaceAll(data.windows.map((w) => w.name));
+      fresh.forEach((entry, i) => {
+        const d = data.windows[i];
+        applyCurveSet(entry.manager, structuredClone(d.set));
+        const gw = this.of(entry);
+        if (d.bounds) gw.setBounds(d.bounds);
+        if (d.grid) gw.stage.setGrid(d.grid.show, d.grid.alt);
+      });
+      const act = data.active !== void 0 ? this.ws.getByName(data.active) : void 0;
+      if (act) this.ws.setActive(act);
+      this.onChange?.();
+    }
+    toData() {
+      return {
+        format: WORKSPACE_FORMAT,
+        version: WORKSPACE_VERSION,
+        active: this.ws.active.name,
+        windows: this.ws.windows.map((w) => {
+          const gw = this.of(w);
+          return { name: w.name, bounds: gw.bounds(), grid: gw.stage.getGrid(), set: curveSetFromManager(w.manager) };
+        })
+      };
+    }
+  };
+
   // src/ui.ts
   var $ = (id) => {
     const el = document.getElementById(id);
     if (!el) throw new Error(`missing #${id}`);
     return el;
   };
-  var manager = new CurveManager();
-  var stage = createStage(manager, $("stage"), $("layerGrid"), $("layerCurves"), $("layerTop"));
+  var ws = new Workspace();
+  var windows = new WindowsUi($("windows"), ws);
+  var active = createActive(ws, (w) => windows.of(w).stage);
+  var { manager, stage } = active;
   var host = new PanelHost($("panels"));
-  host.add({ id: "control", title: "Curves", width: 830, anchor: "left", x: 12, y: 12 });
-  host.add({ id: "add", title: "Add curve", width: 300, anchor: "left", x: 12, y: 120 });
-  host.add({ id: "curve", title: "Curve", width: 300, anchor: "right", x: 12, y: 12 });
-  host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 360 });
-  host.add({ id: "editor", title: "Editor", width: 560, anchor: "left", x: 330, y: 120 });
-  host.add({ id: "help", title: "Help", width: 340, anchor: "left", x: 12, y: 120 });
+  host.add({ id: "control", title: "Curves", width: 830, anchor: "left", x: 12, y: 36 });
+  host.add({ id: "add", title: "Add curve", width: 300, anchor: "left", x: 12, y: 170 });
+  host.add({ id: "curve", title: "Curve", width: 300, anchor: "right", x: 12, y: 36 });
+  host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 380 });
+  host.add({ id: "editor", title: "Editor", width: 560, anchor: "left", x: 330, y: 170 });
+  host.add({ id: "help", title: "Help", width: 340, anchor: "left", x: 12, y: 170 });
   setupAddPanel(host.get("add"), manager, stage);
   setupCurvePanel(host.get("curve"), manager);
   setupManagerPanel(host.get("manager"), manager, stage);
   setupHelpPanel(host.get("help"));
-  var editor = setupEditor(host.get("editor"), manager);
-  setupControl(host, manager, editor);
+  var editor = setupEditor(host.get("editor"), manager, () => safeFileName(ws.active.name, "Curves"));
+  windows.onMessage = setupControl(host, manager, windows, editor);
+  active.onSwitch(() => {
+    host.get("add").hide();
+    editor.refresh();
+  });
   var store = new SettingsStore();
-  var snapshot = () => ({ layout: host.layout(), grid: stage.getGrid() });
-  host.onLayoutChange = () => store.save(snapshot());
-  stage.onGridChange(() => store.save(snapshot()));
+  var snapshot = () => ({ layout: host.layout(), workspace: windows.toData() });
+  var savePending = false;
+  var save = () => {
+    if (savePending) return;
+    savePending = true;
+    queueMicrotask(() => {
+      savePending = false;
+      store.save(snapshot());
+    });
+  };
+  host.onLayoutChange = save;
+  windows.onChange = save;
+  active.onAnyChange(save);
   addEventListener("pagehide", () => store.flush());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") store.flush();
@@ -2284,16 +2741,18 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   host.get("control").show();
   void store.load().then((s) => {
     const settings = s ?? defaultSettings();
-    stage.setGrid(settings.grid.show, settings.grid.alt);
     host.applyLayout(settings.layout);
     host.get("control").show();
-    if (manager.all.length === 0 && !s) {
+    if (settings.workspace) {
+      windows.applyWorkspace(settings.workspace);
+    } else {
       manager.addCurve(poly2, "Parabola");
       manager.addCurve(poly1, "Line", { a: 0.5, b: 1 });
     }
+    editor.refresh();
     document.documentElement.dataset.ready = "1";
   });
-  window.__curves = { manager, stage, host, editor, store };
+  window.__curves = { manager, stage, host, editor, store, ws, windows, active };
 })();
 
 </script>

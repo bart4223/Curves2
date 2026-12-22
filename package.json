@@ -8,7 +8,7 @@
     "build": "node build.mjs",
     "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
     "check": "tsc --noEmit",
-    "browser": "python3 tools/check_phase3.py"
+    "browser": "python3 tools/check_phase3.py && python3 tools/check_phase4.py"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

@@ -14,7 +14,7 @@ export interface Editor {
   loadText(text: string): void;
 }
 
-export function setupEditor(panel: Panel, manager: CurveManager): Editor {
+export function setupEditor(panel: Panel, manager: CurveManager, fileName: () => string): Editor {
   let dirty = false;
   let working: CurveSetData | null = null;
   let check: CheckResult = { errors: [], notes: [], set: null };
@@ -115,7 +115,7 @@ export function setupEditor(panel: Panel, manager: CurveManager): Editor {
 
   async function save(): Promise<void> {
     if (check.errors.length) return;
-    const err = await saveText("Curves.json", text.value);
+    const err = await saveText(`${fileName()}.json`, text.value);
     if (err) status.appendChild(h("div", { class: "errs" }, err));
   }
 

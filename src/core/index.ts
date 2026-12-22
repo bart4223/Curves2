@@ -9,3 +9,5 @@ export * from "./grid.ts";
 export * from "./files.ts";
 export * from "./samples.ts";
 export * from "./settings.ts";
+export * from "./workspace.ts";
+export * from "./workspacefile.ts";

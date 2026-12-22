@@ -64,7 +64,7 @@ async def run(scheme):
         await a.fill("-5..-1; 1..5"); await a.press("Enter"); await a.blur()
         ok(await pg.evaluate("window.__curves.manager.currentCurve.areas.length") == 2, "areas text applied")
         # Manager props
-        await pg.click("button[title='Properties of all curves, grid and scale']")
+        await pg.click("button[title='Properties of the active window: line size, grid, scale']")
         await pg.check("#mgrAlt")
         ok((await pg.evaluate("window.__curves.stage.getGrid().alt")) is True, "alternate grid on")
         await pg.select_option("[data-panel=manager] select[title^=Scale]", "10")
@@ -102,7 +102,7 @@ async def run(scheme):
         await pg.click("[data-panel=control] button:text-is('Save')")
         await pg.wait_for_timeout(100)
         sv = await pg.evaluate("window.__saved")
-        ok(len(sv) == 1 and sv[0]["filename"] == "Curves.json" and json.loads(sv[0]["data"])["format"] == "curves", "Save sends Curves.json")
+        ok(len(sv) == 1 and sv[0]["filename"] == "Window1.json" and json.loads(sv[0]["data"])["format"] == "curves", "Save sends Window1.json")
         # drag panel + persist
         box = await pg.locator("[data-panel=editor] .panel-title").bounding_box()
         before = await pg.evaluate("window.__curves.host.get('editor').x")
@@ -113,7 +113,7 @@ async def run(scheme):
         await pg.wait_for_timeout(900)
         saved = await pg.evaluate("window.__store['data/users/u1/settings']")
         ok(saved and abs(saved["layout"]["editor"]["x"] - after) <= 1 and saved["layout"]["editor"]["open"], "layout saved to db")
-        ok(saved["grid"]["alt"] is True, "grid option saved")
+        ok(saved["workspace"]["windows"][0]["grid"]["alt"] is True, "grid option saved")
         await pg.screenshot(path=f"{OUT}/p3_{scheme}_all.png")
         # reload restores
         await pg.reload()

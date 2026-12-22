@@ -61,17 +61,17 @@ Owner: Bart4223. Status: `open`, `wip`, `done`. Every phase is delivered, tested
 - [x] JSON editor: form rows and JSON text, hint per field (shown on focus), live check (errors block Apply and Save, notes inform), Sample click and Open update the open editor, follows the app while nothing was edited, Hide/Show text
 - [x] Tests: 70 (files, samples, settings, manager); `tools/check_phase3.py` checks the page in Chromium (light and dark, fake `db`/`user`/`downloads`, and without the runtime)
 
-## Phase 4 – Several windows  (open)
+## Phase 4 – Several windows  (done, waiting for test)
 
-Decision: independent windows (variant B). Every graph window has its own curve set (own manager), own view, own files. Dropped: "one stage with extra view panels over the same curves" (variant A).
+Decision: independent windows (variant B). Every graph window has its own curve set (own manager), own view, own grid options, own files. Dropped: "one stage with extra view panels over the same curves" (variant A).
 
-- [ ] Core: a `Workspace` that holds several managers (windows), the active one, add / remove / rename / reorder; ids per workspace; listeners for window added, removed, active changed
-- [ ] Graph windows as floating, movable and resizable panels with their own three canvas layers, shared ticker, own grid options; the full-window stage becomes the first window
-- [ ] Control, Add, Curve props, Manager props and Editor always act on the active window (click or focus a window to activate it; title shows which one); window combo and New window / Close window in Control
-- [ ] Open, Save, Samples and Editor Apply work per window (file name per window); Save all / Open as new window
-- [ ] Saved layout: all windows with their positions, sizes, views and curve sets (`db` + `user`, `localStorage` fallback), per-window grid options
-- [ ] Tests for the workspace; browser check with two windows (independent zoom, curves, active window, close, saved layout); samples open in a new window on request
-- [ ] Open question for the test: should each window also keep its own Props values (line size for all, scale), or share them? Plan: own per window
+- [x] Core: `Workspace` holds several managers (windows), the active one; add / remove / rename / move / replaceAll; unique names, ids per workspace (`w1`…), at most 12 windows, the last window cannot be closed; listeners for added, removed, renamed, moved, active changed
+- [x] Graph windows as floating, movable (title) and resizable (corner handle) boxes with their own three canvas layers and stage; the full-window stage is the first window; new windows start below the Control panel; the active window has an accent frame and title
+- [x] Control, Add, Curve props, Manager props and Editor always act on the active window (click a window or use the window list); Add preview disappears when the window changes
+- [x] Control panel has two rows: curves (Add, Remove, curve list, …, Props, Editor, Samples + "new window", Help) and windows/files (window list, New, Close, Rename, Open…, Open as new…, Save, Save all); rename also by double click on the window title (inline)
+- [x] Files: Save writes `<window name>.json` (curve set), Save all writes `Workspace.json` (`curves-workspace`: all windows with name, position, size, grid and curve set); Open… takes a curve set (into the active window) or a workspace file (replaces all windows); Open as new… puts a curve set in a new window named after the file; files with errors show the first issue (curve sets open the editor with all issues)
+- [x] Saved layout: all windows with positions, sizes, views, grid options and curve sets (`db` + `user`, `localStorage` fallback), active window; window options (line size, scale, grid) are per window
+- [x] Tests: 84 (workspace, workspace file, settings); `tools/check_phase4.py` with two and three windows (independent zoom and curves, activation, editor follows, grid per window, rename, duplicate name refused, move, sample in new window, close, Save all, saved and restored layout, last window stays)
 
 ## Phase 5 – Console and app  (open)
 
@@ -79,7 +79,7 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [ ] Commands also address windows: `window.add`, `window.remove`, `window.select`; the other commands act on the active window
 - [ ] Commands: `curve.add`, `curve.remove`, `curve.rename`, `curve.color`, `curve.param`, `curve.size`, `view.zoom`, `view.scale`, `grid.toggle`, `log.*`, `help`, `reset.all`
 - [ ] Script lines `Object.Method params`, `//` comments, stops at the first error with the line number
-- [ ] Restore on start (checkbox, default off), state per user via `db`, `localStorage` as fallback
+- [ ] Restore on start for curve sets (checkbox, default off); since Phase 4 the windows and their curves are always restored, the checkbox then makes the curves optional. State per user via `db`, `localStorage` as fallback
 - [ ] Modern look checkbox, Reset all
 - [ ] Mac app: menu, Dock icon, no Cmd+Q, shortcuts only Cmd+1–9
 - [ ] Log in the console, save log as `.txt`

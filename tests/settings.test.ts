@@ -5,11 +5,10 @@ import { CurveManager, defaultSettings, parseSettings, poly1 } from "../src/core
 test("parseSettings keeps good values and drops broken ones", () => {
   const s = parseSettings({
     layout: { control: { x: 10.4, y: 20, open: true }, bad: { x: "a", y: 1 }, worse: 5, add: { x: 1, y: 2 } },
-    grid: { show: false, alt: "yes" },
   });
   assert.deepEqual(s, {
     layout: { control: { x: 10, y: 20, open: true }, add: { x: 1, y: 2, open: false } },
-    grid: { show: false, alt: false },
+    workspace: null,
   });
 });
 
