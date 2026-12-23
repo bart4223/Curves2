@@ -1,5 +1,6 @@
 // Manager properties: line size for all curves, grid, scale presets and view reset.
 import type { CurveManager } from "../core/index.ts";
+import type { ThemeMode } from "../core/index.ts";
 import { SCALE_PRESETS } from "../core/index.ts";
 import { h } from "./dom.ts";
 import type { Panel } from "./panels.ts";
@@ -42,11 +43,14 @@ export function setupManagerPanel(panel: Panel, manager: CurveManager, stage: St
     h("div", { class: "field" }, h("label", {}, "Scale"), scale),
     h("div", { class: "buttons" }, h("button", { onclick: () => manager.resetView(), title: "Back to the start view (also double click)" }, "Reset view")),
   );
+  const theme = h("select", { title: "Colour scheme" }, ...[["auto", "Auto (system)"], ["light", "Light"], ["dark", "Dark"]].map(([v, t]) => h("option", { value: v }, t)));
+  theme.addEventListener("change", () => app.setTheme(theme.value as ThemeMode));
   const modern = h("input", { type: "checkbox", id: "appModern" });
   const restore = h("input", { type: "checkbox", id: "appRestore" });
   modern.addEventListener("change", () => app.set("modern", modern.checked));
   restore.addEventListener("change", () => app.set("restore", restore.checked));
   const syncApp = () => {
+    theme.value = app.theme;
     modern.checked = app.modern;
     restore.checked = app.restore;
   };
@@ -54,6 +58,7 @@ export function setupManagerPanel(panel: Panel, manager: CurveManager, stage: St
   syncApp();
   panel.body.append(
     h("h4", {}, "App"),
+    h("div", { class: "field" }, h("label", {}, "Colour scheme"), theme),
     h("div", { class: "field" }, h("label", { for: "appModern", title: "A softer look with rounded corners" }, "Modern look"), modern),
     h("div", { class: "field" }, h("label", { for: "appRestore", title: "Start with the windows and curves of the last session" }, "Restore on start"), restore),
     h("div", { class: "buttons" }, h("button", { onclick: resetAll, title: "Close all windows and start again with one window and two curves" }, "Reset all")),

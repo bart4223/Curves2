@@ -61,7 +61,7 @@ Owner: Bart4223. Status: `open`, `wip`, `done`. Every phase is delivered, tested
 - [x] JSON editor: form rows and JSON text, hint per field (shown on focus), live check (errors block Apply and Save, notes inform), Sample click and Open update the open editor, follows the app while nothing was edited, Hide/Show text
 - [x] Tests: 70 (files, samples, settings, manager); `tools/check_phase3.py` checks the page in Chromium (light and dark, fake `db`/`user`/`downloads`, and without the runtime)
 
-## Phase 4 – Several windows  (done, waiting for test)
+## Phase 4 – Several windows  (done, tested)
 
 Decision: independent windows (variant B). Every graph window has its own curve set (own manager), own view, own grid options, own files. Dropped: "one stage with extra view panels over the same curves" (variant A).
 
@@ -81,6 +81,8 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Script lines `Object.Method params`, `//` comments, stops at the first error with the line number
 - [x] Restore on start for curve sets (checkbox, default off); off = fresh start with one window, Parabola and Line; on = windows and curves of the last session. State per user via `db`, `localStorage` as fallback
 - [x] Modern look checkbox, Reset all
+- [x] Command `app.dark` (dark, light, auto, toggle) and a colour scheme choice in Properties (remembered)
+- [x] Console docked along the whole bottom edge, graph windows and panels end above it
 - [x] Mac app: menu, Dock icon, no Cmd+Q, shortcuts only Cmd+1–9
 - [x] Log in the console, save log as `.txt`
 

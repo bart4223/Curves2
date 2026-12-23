@@ -12,8 +12,15 @@
   --stage: #ffffff; --grid: #d6d6d6; --grid2: #ececec; --axis: #222222; --pill: rgba(255,255,255,0.85);
   --btn: #f7f7f7; --btn-hover: #ffffff; --panel: #f6f6f6; --panel-title: #dcdcdc; --accent: #2a62d9; --accent-ink: #ffffff; --bad: #c0392b; --good: #1e7d3a;
 }
+:root.dark {
+  color-scheme: dark;
+  --page: #161616; --bar: #262626; --ink: #e8e8e8; --ink-dim: #9a9a9a; --line: #3c3c3c;
+  --stage: #1b1b1b; --grid: #3a3a3a; --grid2: #2a2a2a; --axis: #e0e0e0; --pill: rgba(27,27,27,0.85);
+  --btn: #333333; --btn-hover: #3d3d3d; --panel: #242424; --panel-title: #333333; --accent: #5b8def; --accent-ink: #0b1220; --bad: #ff7b6b; --good: #6fd08c;
+}
+:root.light { color-scheme: light; }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light) {
     --page: #161616; --bar: #262626; --ink: #e8e8e8; --ink-dim: #9a9a9a; --line: #3c3c3c;
     --stage: #1b1b1b; --grid: #3a3a3a; --grid2: #2a2a2a; --axis: #e0e0e0; --pill: rgba(27,27,27,0.85);
     --btn: #333333; --btn-hover: #3d3d3d; --panel: #242424; --panel-title: #333333; --accent: #5b8def; --accent-ink: #0b1220; --bad: #ff7b6b; --good: #6fd08c;
@@ -80,7 +87,8 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .factor input.num { width: 68px; }
 .swatches { display: flex; gap: 5px; flex-wrap: wrap; }
 .swatch { width: 20px; height: 20px; padding: 0 !important; border-radius: 50% !important; background: var(--l) !important; border: 2px solid transparent !important; }
-@media (prefers-color-scheme: dark) { .swatch { background: var(--d) !important; } }
+html.dark .swatch { background: var(--d) !important; }
+@media (prefers-color-scheme: dark) { html:not(.light) .swatch { background: var(--d) !important; } }
 .swatch.sel { border-color: var(--ink) !important; }
 .status { font-size: 12px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--line); }
 .status.ok { border-color: var(--good); }
@@ -104,6 +112,11 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .panel ul { margin: 0; padding-left: 18px; }
 .panel p { margin: 0; }
 
+/* console: docked along the whole bottom edge */
+.panel.dock-bottom { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: none; border-radius: 0; border-width: 1px 0 0 0; box-shadow: 0 -2px 12px rgba(0,0,0,.18); }
+.panel.dock-bottom .panel-title { border-radius: 0; cursor: default; }
+body.modern .panel.dock-bottom { border-radius: 14px 14px 0 0; }
+body.modern .panel.dock-bottom .panel-title { border-radius: 13px 13px 0 0; }
 /* console */
 .panel[data-panel=console] .panel-body { flex: 1 1 auto; min-height: 0; gap: 6px; }
 .clog { flex: 1 1 auto !important; height: 190px; min-height: 60px; overflow: auto; background: var(--stage); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; user-select: text; }
@@ -126,9 +139,11 @@ body.modern .panel button, body.modern .panel select, body.modern .panel input[t
 body.modern .gwin { border-radius: 12px; box-shadow: 0 6px 22px rgba(40,60,110,.20); }
 body.modern .gwin-title { border-radius: 11px 11px 0 0; }
 body.modern .clog { border-radius: 9px; }
+html.dark body.modern { --page: #12151c; --bar: #1c212b; --line: #2d3442; --stage: #181c25; --grid: #2f3645; --grid2: #232936; --panel: #1d222d; --panel-title: #272e3c; --btn: #2a3140; --btn-hover: #343d50; --accent: #7b93ff; --accent-ink: #0b1020; }
+html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
 @media (prefers-color-scheme: dark) {
-  body.modern { --page: #12151c; --bar: #1c212b; --line: #2d3442; --stage: #181c25; --grid: #2f3645; --grid2: #232936; --panel: #1d222d; --panel-title: #272e3c; --btn: #2a3140; --btn-hover: #343d50; --accent: #7b93ff; --accent-ink: #0b1020; }
-  body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+  html:not(.light) body.modern { --page: #12151c; --bar: #1c212b; --line: #2d3442; --stage: #181c25; --grid: #2f3645; --grid2: #232936; --panel: #1d222d; --panel-title: #272e3c; --btn: #2a3140; --btn-hover: #343d50; --accent: #7b93ff; --accent-ink: #0b1020; }
+  html:not(.light) body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
 }
 </style>
 <main id="windows"></main>
@@ -1088,7 +1103,7 @@ body.modern .clog { border-radius: 9px; }
 
   // src/core/settings.ts
   function defaultSettings() {
-    return { layout: {}, app: { modern: false, restore: false }, workspace: null };
+    return { layout: {}, app: { theme: "auto", modern: false, restore: false }, workspace: null };
   }
   function parseSettings(raw) {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
@@ -1104,6 +1119,7 @@ body.modern .clog { border-radius: 9px; }
     }
     if (typeof r.app === "object" && r.app !== null) {
       const a = r.app;
+      if (a.theme === "auto" || a.theme === "light" || a.theme === "dark") out.app.theme = a.theme;
       if (typeof a.modern === "boolean") out.app.modern = a.modern;
       if (typeof a.restore === "boolean") out.app.restore = a.restore;
     }
@@ -1161,6 +1177,14 @@ body.modern .clog { border-radius: 9px; }
     if (["off", "false", "no", "0"].includes(s)) return false;
     throw new CommandError(`"${v}" is not on or off`);
   }
+  function themeMode(v, isDark2) {
+    if (v === void 0 || v.toLowerCase() === "toggle") return isDark2 ? "light" : "dark";
+    const s = v.toLowerCase();
+    if (s === "auto" || s === "system") return "auto";
+    if (["dark", "on", "true", "yes", "1"].includes(s)) return "dark";
+    if (["light", "off", "false", "no", "0"].includes(s)) return "light";
+    throw new CommandError(`"${v}" is not dark, light, auto or toggle`);
+  }
   function num(v, what) {
     const n = Number(v.replace(",", "."));
     if (v.trim() === "" || !Number.isFinite(n)) throw new CommandError(`${what} must be a number, got "${v}"`);
@@ -1203,6 +1227,7 @@ body.modern .clog { border-radius: 9px; }
     curve: { name: "curve", kind: "curve", description: "curve name or id" },
     windowOpt: { name: "window", kind: "window", optional: true, description: "window name or id, default: the active window" },
     window: { name: "window", kind: "window", description: "window name or id" },
+    theme: { name: "mode", kind: "theme", optional: true, description: "dark (on), light (off), auto (follow the system) or toggle (default)" },
     onoff: { name: "state", kind: "onoff", optional: true, description: "on, off or toggle (default)" }
   };
   var commands = [
@@ -1510,6 +1535,16 @@ body.modern .clog { border-radius: 9px; }
       run: (env2, a) => panelCommand(env2, a[0], "hide")
     },
     {
+      name: "app.dark",
+      params: [P.theme],
+      description: "Dark mode: dark, light, auto (follow the system) or toggle (remembered).",
+      run: (env2, a) => {
+        const m = themeMode(a[0], env2.isDark());
+        env2.setTheme(m);
+        return m === "auto" ? "colour scheme follows the system" : `${m} mode`;
+      }
+    },
+    {
       name: "app.modern",
       params: [P.onoff],
       description: "Modern look on or off (remembered).",
@@ -1606,6 +1641,7 @@ body.modern .clog { border-radius: 9px; }
       else if (p.kind === "family") findFamily(v);
       else if (p.kind === "color" && !isValidColor(v.startsWith("#") ? v : v.toLowerCase())) throw new CommandError(`"${v}" is not a colour, use ${palette.map((c2) => c2.name).join(", ")} or #rrggbb`);
       else if (p.kind === "onoff") onoff(v, false);
+      else if (p.kind === "theme") themeMode(v, false);
       else if (p.kind === "factor" && !/^[a-z]$/i.test(v)) throw new CommandError(`"${v}" is not a factor name`);
       else if (p.kind === "command" && !findCommand(v)) throw new CommandError(`unknown command "${v}"`);
     });
@@ -1662,6 +1698,8 @@ body.modern .clog { border-radius: 9px; }
         return palette.map((c2) => c2.name);
       case "onoff":
         return ["on", "off", "toggle"];
+      case "theme":
+        return ["dark", "light", "auto", "toggle"];
       case "panel":
         return env2.panelNames();
       case "command":
@@ -1725,6 +1763,7 @@ body.modern .clog { border-radius: 9px; }
       { group: "View", label: "Editor", line: "panel.toggle editor", accel: "4" },
       { group: "View", label: "Console", line: "panel.toggle console", accel: "5" },
       { group: "View", label: "Help", line: "panel.toggle help", accel: "6" },
+      { group: "View", label: "Toggle Dark Mode", line: "app.dark toggle" },
       { group: "View", label: "Modern Look", line: "app.modern", check: "modern" },
       { group: "View", label: "Restore on Start", line: "app.restore", check: "restore" }
     ];
@@ -1733,13 +1772,34 @@ body.modern .clog { border-radius: 9px; }
     return out;
   }
 
+  // src/ui/theme.ts
+  function isDark() {
+    const c2 = document.documentElement.classList;
+    if (c2.contains("dark")) return true;
+    if (c2.contains("light")) return false;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  }
+  function applyTheme(mode) {
+    const c2 = document.documentElement.classList;
+    c2.toggle("dark", mode === "dark");
+    c2.toggle("light", mode === "light");
+    window.dispatchEvent(new Event("themechange"));
+  }
+
   // src/ui/appstate.ts
   var AppState = class {
+    theme = "auto";
     modern = false;
     restore = false;
     listeners = [];
     get(key) {
       return this[key];
+    }
+    setTheme(mode) {
+      if (this.theme === mode) return;
+      this.theme = mode;
+      applyTheme(mode);
+      this.listeners.forEach((l) => l("theme"));
     }
     set(key, value) {
       if (this[key] === value) return;
@@ -1748,7 +1808,9 @@ body.modern .clog { border-radius: 9px; }
       this.listeners.forEach((l) => l(key));
     }
     /** Sets both without telling the listeners about a change to save (used when loading). */
-    load(modern, restore) {
+    load(modern, restore, theme) {
+      this.theme = theme;
+      applyTheme(theme);
       this.modern = modern;
       this.restore = restore;
       this.applyLook();
@@ -1758,7 +1820,7 @@ body.modern .clog { border-radius: 9px; }
       this.listeners.push(cb);
     }
     snapshot() {
-      return { modern: this.modern, restore: this.restore };
+      return { theme: this.theme, modern: this.modern, restore: this.restore };
     }
     applyLook() {
       document.body.classList.toggle("modern", this.modern);
@@ -1838,6 +1900,9 @@ body.modern .clog { border-radius: 9px; }
       },
       panelNames: () => host2.panels.map((p) => p.id).filter((id) => id !== "control"),
       setPanel: (name, mode) => host2.get(name)[mode](),
+      getTheme: () => app2.theme,
+      isDark,
+      setTheme: (m) => app2.setTheme(m),
       getApp: (k) => app2.get(k),
       setApp: (k, v) => app2.set(k, v),
       clearLog: () => console.clear(),
@@ -2405,7 +2470,7 @@ body.modern .clog { border-radius: 9px; }
     let areasNote;
     let swatches = [];
     let factors = /* @__PURE__ */ new Map();
-    const dark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = isDark;
     function rebuild() {
       clear(panel.body);
       factors = /* @__PURE__ */ new Map();
@@ -2822,11 +2887,14 @@ body.modern .clog { border-radius: 9px; }
       h("div", { class: "field" }, h("label", {}, "Scale"), scale),
       h("div", { class: "buttons" }, h("button", { onclick: () => manager2.resetView(), title: "Back to the start view (also double click)" }, "Reset view"))
     );
+    const theme = h("select", { title: "Colour scheme" }, ...[["auto", "Auto (system)"], ["light", "Light"], ["dark", "Dark"]].map(([v, t]) => h("option", { value: v }, t)));
+    theme.addEventListener("change", () => app2.setTheme(theme.value));
     const modern = h("input", { type: "checkbox", id: "appModern" });
     const restore = h("input", { type: "checkbox", id: "appRestore" });
     modern.addEventListener("change", () => app2.set("modern", modern.checked));
     restore.addEventListener("change", () => app2.set("restore", restore.checked));
     const syncApp = () => {
+      theme.value = app2.theme;
       modern.checked = app2.modern;
       restore.checked = app2.restore;
     };
@@ -2834,6 +2902,7 @@ body.modern .clog { border-radius: 9px; }
     syncApp();
     panel.body.append(
       h("h4", {}, "App"),
+      h("div", { class: "field" }, h("label", {}, "Colour scheme"), theme),
       h("div", { class: "field" }, h("label", { for: "appModern", title: "A softer look with rounded corners" }, "Modern look"), modern),
       h("div", { class: "field" }, h("label", { for: "appRestore", title: "Start with the windows and curves of the last session" }, "Restore on start"), restore),
       h("div", { class: "buttons" }, h("button", { onclick: resetAll2, title: "Close all windows and start again with one window and two curves" }, "Reset all"))
@@ -2864,11 +2933,11 @@ body.modern .clog { border-radius: 9px; }
       this.body = h("div", { class: "panel-body" });
       const close = h("button", { class: "panel-close", title: "Close", onclick: () => this.hide() }, "\xD7");
       const title = h("div", { class: "panel-title" }, h("span", {}, spec.title), close);
-      this.el = h("div", { class: "panel", style: { width: `${spec.width}px`, display: "none" }, dataset: { panel: spec.id } }, title, this.body);
+      this.el = h("div", { class: spec.dock ? "panel dock-bottom" : "panel", style: { width: spec.dock ? "" : `${spec.width}px`, display: "none" }, dataset: { panel: spec.id } }, title, this.body);
       this.el.addEventListener("pointerdown", () => host2.bringToFront(this));
       let drag = null;
       title.addEventListener("pointerdown", (e) => {
-        if (e.target.closest("button") || e.button !== 0) return;
+        if (e.target.closest("button") || e.button !== 0 || spec.dock) return;
         drag = { id: e.pointerId, px: e.clientX, py: e.clientY };
         title.setPointerCapture(e.pointerId);
         title.classList.add("dragging");
@@ -2895,6 +2964,11 @@ body.modern .clog { border-radius: 9px; }
     /** Default position unless a saved one was applied. */
     place() {
       if (this.placed) return;
+      if (this.spec.dock) {
+        this.placed = true;
+        this.el.style.height = `${this.spec.height ?? 260}px`;
+        return;
+      }
       const w = this.host.container.clientWidth;
       this.x = this.spec.anchor === "left" ? this.spec.x : w - this.spec.width - this.spec.x;
       this.y = this.spec.anchorY === "bottom" ? this.host.container.clientHeight - (this.spec.height ?? 300) - this.spec.y : this.spec.y;
@@ -2906,8 +2980,9 @@ body.modern .clog { border-radius: 9px; }
       this.moveTo(x, y, false);
     }
     moveTo(x, y, clampIt = true) {
+      if (this.spec.dock) return;
       const cw = this.host.container.clientWidth;
-      const ch = this.host.container.clientHeight;
+      const ch = Math.max(0, this.host.container.clientHeight - this.host.inset);
       if (clampIt || cw > 0) {
         x = Math.min(Math.max(x, 80 - this.spec.width), Math.max(80 - this.spec.width, cw - 80));
         y = Math.min(Math.max(y, 0), Math.max(0, ch - 30));
@@ -2925,6 +3000,7 @@ body.modern .clog { border-radius: 9px; }
       }
       this.opened = true;
       this.place();
+      if (this.spec.dock) this.host.setInset(this.spec.height ?? 260);
       this.el.style.display = "";
       this.host.bringToFront(this);
       this.onShow?.();
@@ -2933,6 +3009,7 @@ body.modern .clog { border-radius: 9px; }
     hide() {
       if (!this.opened) return;
       this.opened = false;
+      if (this.spec.dock) this.host.setInset(0);
       this.el.style.display = "none";
       this.onHide?.();
       this.host.changed();
@@ -2963,6 +3040,14 @@ body.modern .clog { border-radius: 9px; }
       const p = this.panels.find((q) => q.id === id);
       if (!p) throw new Error(`no panel ${id}`);
       return p;
+    }
+    /** Space taken along the bottom edge by a docked panel: the graph windows end above it. */
+    inset = 0;
+    setInset(px) {
+      this.inset = px;
+      const el = document.getElementById("windows");
+      if (el) el.style.bottom = `${px}px`;
+      this.clampAll();
     }
     bringToFront(p) {
       p.el.style.zIndex = String(++this.z);
@@ -3089,7 +3174,7 @@ body.modern .clog { border-radius: 9px; }
     const cs = getComputedStyle(document.body);
     const g = (n) => cs.getPropertyValue(n).trim();
     return {
-      dark: window.matchMedia("(prefers-color-scheme: dark)").matches,
+      dark: isDark(),
       bg: g("--stage"),
       grid: g("--grid"),
       grid2: g("--grid2"),
@@ -3669,7 +3754,7 @@ body.modern .clog { border-radius: 9px; }
   host.add({ id: "curve", title: "Curve", width: 300, anchor: "right", x: 12, y: 36 });
   host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 380 });
   host.add({ id: "editor", title: "Editor", width: 560, anchor: "left", x: 330, y: 170 });
-  host.add({ id: "console", title: "Console", width: 640, anchor: "left", x: 12, y: 12, anchorY: "bottom", height: 280 });
+  host.add({ id: "console", title: "Console", width: 0, anchor: "left", x: 0, y: 0, dock: "bottom", height: 260 });
   host.add({ id: "help", title: "Help", width: 340, anchor: "left", x: 12, y: 170 });
   var app = new AppState();
   setupAddPanel(host.get("add"), manager, stage);
@@ -3709,7 +3794,7 @@ body.modern .clog { border-radius: 9px; }
   host.get("control").show();
   void store.load().then((s) => {
     const settings = s ?? defaultSettings();
-    app.load(settings.app.modern, settings.app.restore);
+    app.load(settings.app.modern, settings.app.restore, settings.app.theme);
     host.applyLayout(settings.layout);
     host.get("control").show();
     if (settings.app.restore && settings.workspace) windows.applyWorkspace(settings.workspace);

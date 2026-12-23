@@ -1,4 +1,5 @@
 // Graph window: three canvas layers (grid and axes, curves, info), one shared ticker, zoom and pan.
+import { isDark } from "./theme.ts";
 import type { Curve, CurveManager } from "../core/index.ts";
 import { axisTicks, formatTick, positionDecimals, resolveColor, sampleCurve } from "../core/index.ts";
 
@@ -26,7 +27,7 @@ function readTheme(): Theme {
   const cs = getComputedStyle(document.body);
   const g = (n: string) => cs.getPropertyValue(n).trim();
   return {
-    dark: window.matchMedia("(prefers-color-scheme: dark)").matches,
+    dark: isDark(),
     bg: g("--stage"),
     grid: g("--grid"),
     grid2: g("--grid2"),

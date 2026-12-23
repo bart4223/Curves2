@@ -8,7 +8,12 @@ export interface PanelLayout {
   open: boolean;
 }
 
+export type ThemeMode = "auto" | "light" | "dark";
+export const THEME_MODES: ThemeMode[] = ["auto", "light", "dark"];
+
 export interface AppSettings {
+  /** Colour scheme: follow the system or force light or dark. */
+  theme: ThemeMode;
   /** Modern look. */
   modern: boolean;
   /** Restore the windows and their curves at the start. */
@@ -23,7 +28,7 @@ export interface Settings {
 }
 
 export function defaultSettings(): Settings {
-  return { layout: {}, app: { modern: false, restore: false }, workspace: null };
+  return { layout: {}, app: { theme: "auto", modern: false, restore: false }, workspace: null };
 }
 
 /** Takes whatever was stored; broken parts are dropped, never thrown. Returns null if nothing usable. */
@@ -41,6 +46,7 @@ export function parseSettings(raw: unknown): Settings | null {
   }
   if (typeof r.app === "object" && r.app !== null) {
     const a = r.app as Record<string, unknown>;
+    if (a.theme === "auto" || a.theme === "light" || a.theme === "dark") out.app.theme = a.theme;
     if (typeof a.modern === "boolean") out.app.modern = a.modern;
     if (typeof a.restore === "boolean") out.app.restore = a.restore;
   }

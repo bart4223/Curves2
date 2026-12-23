@@ -10,6 +10,7 @@ import { SCALE_PRESETS } from "./view.ts";
 import type { WindowEntry, Workspace } from "./workspace.ts";
 import type { GridData } from "./workspacefile.ts";
 import { samples } from "./samples.ts";
+import type { ThemeMode } from "./settings.ts";
 
 export class CommandError extends Error {}
 
@@ -21,6 +22,10 @@ export interface CommandEnv {
   resetAll(): void;
   panelNames(): string[];
   setPanel(name: string, mode: "toggle" | "show" | "hide"): void;
+  getTheme(): ThemeMode;
+  /** What is shown now (auto follows the system). */
+  isDark(): boolean;
+  setTheme(mode: ThemeMode): void;
   getApp(key: "modern" | "restore"): boolean;
   setApp(key: "modern" | "restore", value: boolean): void;
   clearLog(): void;
@@ -32,7 +37,7 @@ export interface CommandEnv {
   random(): number;
 }
 
-export type CmdParamKind = "text" | "number" | "family" | "curve" | "window" | "color" | "factor" | "onoff" | "panel" | "command" | "sample" | "new" | "rest";
+export type CmdParamKind = "text" | "number" | "family" | "curve" | "window" | "color" | "factor" | "onoff" | "theme" | "panel" | "command" | "sample" | "new" | "rest";
 
 export interface CmdParam {
   name: string;
@@ -118,6 +123,16 @@ function onoff(v: string | undefined, current: boolean): boolean {
   throw new CommandError(`"${v}" is not on or off`);
 }
 
+/** dark/on, light/off, auto (system), toggle (or nothing) flips what is shown now. */
+function themeMode(v: string | undefined, isDark: boolean): ThemeMode {
+  if (v === undefined || v.toLowerCase() === "toggle") return isDark ? "light" : "dark";
+  const s = v.toLowerCase();
+  if (s === "auto" || s === "system") return "auto";
+  if (["dark", "on", "true", "yes", "1"].includes(s)) return "dark";
+  if (["light", "off", "false", "no", "0"].includes(s)) return "light";
+  throw new CommandError(`"${v}" is not dark, light, auto or toggle`);
+}
+
 function num(v: string, what: string): number {
   const n = Number(v.replace(",", "."));
   if (v.trim() === "" || !Number.isFinite(n)) throw new CommandError(`${what} must be a number, got "${v}"`);
@@ -169,6 +184,7 @@ const P = {
   curve: { name: "curve", kind: "curve", description: "curve name or id" } as CmdParam,
   windowOpt: { name: "window", kind: "window", optional: true, description: "window name or id, default: the active window" } as CmdParam,
   window: { name: "window", kind: "window", description: "window name or id" } as CmdParam,
+  theme: { name: "mode", kind: "theme", optional: true, description: "dark (on), light (off), auto (follow the system) or toggle (default)" } as CmdParam,
   onoff: { name: "state", kind: "onoff", optional: true, description: "on, off or toggle (default)" } as CmdParam,
 };
 
@@ -478,6 +494,16 @@ export const commands: Command[] = [
     run: (env, a) => panelCommand(env, a[0], "hide"),
   },
   {
+    name: "app.dark",
+    params: [P.theme],
+    description: "Dark mode: dark, light, auto (follow the system) or toggle (remembered).",
+    run: (env, a) => {
+      const m = themeMode(a[0], env.isDark());
+      env.setTheme(m);
+      return m === "auto" ? "colour scheme follows the system" : `${m} mode`;
+    },
+  },
+  {
     name: "app.modern",
     params: [P.onoff],
     description: "Modern look on or off (remembered).",
@@ -588,6 +614,7 @@ export function parseLine(line: string): ParsedLine | null {
     else if (p.kind === "family") findFamily(v);
     else if (p.kind === "color" && !isValidColor(v.startsWith("#") ? v : v.toLowerCase())) throw new CommandError(`"${v}" is not a colour, use ${palette.map((c) => c.name).join(", ")} or #rrggbb`);
     else if (p.kind === "onoff") onoff(v, false);
+    else if (p.kind === "theme") themeMode(v, false);
     else if (p.kind === "factor" && !/^[a-z]$/i.test(v)) throw new CommandError(`"${v}" is not a factor name`);
     else if (p.kind === "command" && !findCommand(v)) throw new CommandError(`unknown command "${v}"`);
   });
@@ -663,6 +690,8 @@ function optionsFor(env: CommandEnv, p: CmdParam, before: string[]): string[] {
       return palette.map((c) => c.name);
     case "onoff":
       return ["on", "off", "toggle"];
+    case "theme":
+      return ["dark", "light", "auto", "toggle"];
     case "panel":
       return env.panelNames();
     case "command":
@@ -748,6 +777,7 @@ export function menuEntries(): MenuEntry[] {
     { group: "View", label: "Editor", line: "panel.toggle editor", accel: "4" },
     { group: "View", label: "Console", line: "panel.toggle console", accel: "5" },
     { group: "View", label: "Help", line: "panel.toggle help", accel: "6" },
+    { group: "View", label: "Toggle Dark Mode", line: "app.dark toggle" },
     { group: "View", label: "Modern Look", line: "app.modern", check: "modern" },
     { group: "View", label: "Restore on Start", line: "app.restore", check: "restore" },
   ];

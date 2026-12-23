@@ -85,4 +85,4 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-21 | Graph window: layers, grid and axes, zoom, pan, dark mode, `dist/Curves.html` (Phase 2) |
 | 2026-12-21 | Panels, curve sets as JSON, editor with live check, samples, saved layout, 70 tests (Phase 3) |
 | 2026-12-21 | Several independent graph windows, workspace file, saved windows, 84 tests (Phase 4) |
-| 2026-12-22 | Command table, console with Tab completion and scripts, Modern look, Restore on start, Reset all, Mac menu and Dock icon, 97 tests (Phase 5) |
+| 2026-12-22 | Command table, console with Tab completion and scripts, Modern look, Restore on start, Reset all, Mac menu and Dock icon, `app.dark`, docked console, 99 tests (Phase 5) |

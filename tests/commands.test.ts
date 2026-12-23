@@ -1,0 +1,256 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { menuEntries, startWorkspace, checkWorkspaceValue, Workspace, applyTab, commands, complete, findCommand, helpText, parseLine, runLine, runScript, scan, suggestion, usage } from "../src/core/index.ts";
+import type { CommandEnv, GridData } from "../src/core/index.ts";
+
+function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]; app: Record<string, boolean>; seq: number[]; theme: { mode: "auto" | "light" | "dark"; system: boolean } } {
+  const ws = new Workspace();
+  const grids = new Map<string, GridData>();
+  const calls: string[] = [];
+  const app: Record<string, boolean> = { modern: false, restore: false };
+  const seq = [0.5];
+  const theme = { mode: "auto" as "auto" | "light" | "dark", system: false };
+  return {
+    theme,
+    workspace: ws,
+    grids,
+    calls,
+    app,
+    seq,
+    getGrid: (w) => grids.get(w.id) ?? { show: true, alt: false },
+    setGrid: (w, g) => void grids.set(w.id, g),
+    resetAll: () => void calls.push("reset"),
+    panelNames: () => ["add", "curve", "manager", "editor", "console", "help"],
+    setPanel: (n, m) => void calls.push(`panel ${n} ${m}`),
+    getTheme: () => theme.mode,
+    isDark: () => (theme.mode === "auto" ? theme.system : theme.mode === "dark"),
+    setTheme: (m) => void (theme.mode = m),
+    getApp: (k) => app[k],
+    setApp: (k, v) => void (app[k] = v),
+    clearLog: () => void calls.push("clear"),
+    saveLog: async () => "saved log",
+    openFile: async () => "opened",
+    saveFile: async () => "saved",
+    saveAll: async () => "saved all",
+    openSample: (id, asNew) => `sample ${id}${asNew ? " new" : ""}`,
+    random: () => seq[0],
+  };
+}
+
+test("scan: quotes keep spaces, // starts a comment", () => {
+  assert.deepEqual(scan('curve.add poly1 "My curve" // x').tokens.map((t) => t.text), ["curve.add", "poly1", "My curve"]);
+  assert.equal(scan("// only a comment").tokens.length, 0);
+  assert.equal(scan('a "open').unclosed, true);
+});
+
+test("every command has a unique name, usage and description", () => {
+  const names = commands.map((c) => c.name);
+  assert.equal(new Set(names).size, names.length);
+  for (const c of commands) {
+    assert.match(c.name, /^[a-z]+(\.[a-z]+)?$/);
+    assert.ok(c.description.length > 5, c.name);
+    assert.ok(usage(c).startsWith(c.name));
+  }
+  const accels = commands.filter((c) => c.menu?.accel).map((c) => c.menu!.accel);
+  for (const a of accels) assert.match(a!, /^[1-9]$/);
+  assert.ok(helpText().includes("curve.add"));
+  assert.ok(helpText("curve.param").includes("factor"));
+});
+
+test("parseLine: arity, kinds and helpful errors", () => {
+  assert.equal(parseLine("   "), null);
+  assert.equal(parseLine("// c"), null);
+  assert.equal(parseLine("curve.add poly1")?.command.name, "curve.add");
+  assert.throws(() => parseLine("curve.add"), /needs family/);
+  assert.throws(() => parseLine("curve.add poly9"), /unknown curve family/);
+  assert.throws(() => parseLine("curve.add poly1 a b"), /too many/);
+  assert.throws(() => parseLine("view.zoom abc"), /must be a number/);
+  assert.throws(() => parseLine("curve.color c1 notacolor"), /not a colour/);
+  assert.throws(() => parseLine("grid.toggle maybe"), /not on or off/);
+  assert.throws(() => parseLine("curv.add poly1"), /unknown command/);
+  assert.throws(() => parseLine("curve.add poly1 \"x"), /quote/);
+  assert.throws(() => parseLine("curve.areas c1 5..1"), /./);
+  assert.ok(findCommand("CURVE.ADD"));
+});
+
+test("curve commands work on the active window", async () => {
+  const env = makeEnv();
+  assert.match(await runLine(env, "curve.add poly2 Parabola"), /added/);
+  assert.match(await runLine(env, 'curve.add poly1 "My Line"'), /added/);
+  const m = env.workspace.active.manager;
+  assert.deepEqual(m.all.map((c) => c.name), ["Parabola", "My Line"]);
+  assert.match(await runLine(env, "curve.param Parabola a 2.5"), /2\.50/);
+  assert.equal(m.getByName("Parabola")!.getParam("a"), 2.5);
+  await assert.rejects(runLine(env, "curve.param Parabola z 1"), /no factor/);
+  await assert.rejects(runLine(env, "curve.param Parabola a 99"), /between/);
+  await runLine(env, 'curve.color "my line" green');
+  assert.equal(m.getByName("My Line")!.color, "green");
+  await runLine(env, "curve.color Parabola #112233");
+  assert.equal(m.getByName("Parabola")!.color, "#112233");
+  await runLine(env, "curve.size Parabola 4");
+  assert.equal(m.getByName("Parabola")!.lineSize, 4);
+  await assert.rejects(runLine(env, "curve.size Parabola 99"), /between 1 and 20/);
+  await runLine(env, "curve.areas Parabola -5..-1; 1..5");
+  assert.equal(m.getByName("Parabola")!.areas.length, 2);
+  await runLine(env, 'curve.rename Parabola "Wide one"');
+  assert.ok(m.getByName("Wide one"));
+  await runLine(env, 'curve.select "My Line"');
+  assert.equal(m.currentCurve!.name, "My Line");
+  await runLine(env, "curve.remove");
+  assert.deepEqual(m.all.map((c) => c.name), ["Wide one"]);
+  await assert.rejects(runLine(env, "curve.remove nope"), /no curve named/);
+  assert.match(await runLine(env, "curve.list"), /Wide one/);
+});
+
+test("curve.random is repeatable with a fixed random source and stays in range", async () => {
+  const env = makeEnv();
+  env.seq[0] = 0.9;
+  await runLine(env, "curve.random poly3 R");
+  const c = env.workspace.active.manager.getByName("R")!;
+  for (const k of ["a", "b", "c", "d"]) assert.ok(Math.abs(c.getParam(k)) <= 10);
+});
+
+test("window commands", async () => {
+  const env = makeEnv();
+  await runLine(env, "window.add Second");
+  assert.equal(env.workspace.active.name, "Second");
+  await runLine(env, "curve.add poly1 L");
+  await runLine(env, "window.select Window1");
+  assert.equal(env.workspace.active.manager.all.length, 0);
+  await runLine(env, "window.rename Window1 First");
+  assert.equal(env.workspace.getByName("First")!.id, "w1");
+  await assert.rejects(runLine(env, "window.rename First Second"), /already used/);
+  assert.match(await runLine(env, "window.list"), /Second/);
+  await runLine(env, "window.remove Second");
+  assert.equal(env.workspace.windows.length, 1);
+  await assert.rejects(runLine(env, "window.remove"), /last window/);
+  await assert.rejects(runLine(env, "window.select Nope"), /no window named/);
+});
+
+test("view and grid commands", async () => {
+  const env = makeEnv();
+  const m = env.workspace.active.manager;
+  m.view.resize(800, 600);
+  const before = m.view.pxPerUnit;
+  await runLine(env, "view.zoom 2");
+  assert.ok(Math.abs(m.view.pxPerUnit - before * 2) < 1e-9);
+  await runLine(env, "view.scale 0.1");
+  assert.ok(Math.abs(m.view.pxPerUnit - 10) < 1e-9);
+  await runLine(env, "view.center 3 4");
+  assert.deepEqual([m.view.cx, m.view.cy], [3, 4]);
+  await runLine(env, "view.reset");
+  assert.deepEqual([m.view.cx, m.view.cy], [0, 0]);
+  await assert.rejects(runLine(env, "view.zoom -1"), /greater than 0/);
+  await runLine(env, "grid.toggle");
+  assert.equal(env.grids.get("w1")!.show, false);
+  await runLine(env, "grid.toggle on");
+  assert.equal(env.grids.get("w1")!.show, true);
+  await runLine(env, "grid.alt");
+  assert.equal(env.grids.get("w1")!.alt, true);
+});
+
+test("app, panel, log, file and sample commands go through the env", async () => {
+  const env = makeEnv();
+  await runLine(env, "app.modern");
+  assert.equal(env.app.modern, true);
+  await runLine(env, "app.restore on");
+  assert.equal(env.app.restore, true);
+  await runLine(env, "panel.show console");
+  await assert.rejects(runLine(env, "panel.show nope"), /unknown panel/);
+  await runLine(env, "log.clear");
+  await runLine(env, "reset.all");
+  assert.deepEqual(env.calls, ["panel console show", "clear", "reset"]);
+  assert.equal(await runLine(env, "log.save"), "saved log");
+  assert.equal(await runLine(env, "file.open"), "opened");
+  assert.equal(await runLine(env, 'sample.open "01 Lines" new'), "sample 01 Lines new");
+  await assert.rejects(runLine(env, "sample.open x later"), /write new/);
+});
+
+test("runScript checks everything first, then stops at the first error with its line", async () => {
+  const env = makeEnv();
+  const bad = await runScript(env, "curve.add poly1 A\n// c\ncurve.add poly9\ncurve.add poly1 B");
+  assert.equal(bad.error?.line, 3);
+  assert.equal(bad.executed, 0, "nothing ran because the check failed first");
+  assert.equal(env.workspace.active.manager.all.length, 0);
+
+  const mid = await runScript(env, "curve.add poly1 A\ncurve.remove Nope\ncurve.add poly1 B");
+  assert.equal(mid.error?.line, 2);
+  assert.match(mid.error!.message, /no curve named/);
+  assert.equal(mid.executed, 1);
+  assert.deepEqual(env.workspace.active.manager.all.map((c) => c.name), ["A"]);
+
+  const good = await runScript(env, "  curve.add poly2 P // parabola\n\nview.zoom 2\n");
+  assert.equal(good.error, undefined);
+  assert.equal(good.executed, 2);
+});
+
+test("completion: command names, parameters, quoting, Tab and grey suggestion", async () => {
+  const env = makeEnv();
+  await runLine(env, 'curve.add poly1 "My Line"');
+  await runLine(env, "curve.add poly2 Parabola");
+
+  let c = complete(env, "cu");
+  assert.ok(c.candidates.every((s) => s.startsWith("curve.")));
+  assert.equal(applyTab("cu", c), "curve.");
+  assert.equal(suggestion("cu", c), c.candidates[0].slice(2));
+
+  c = complete(env, "curve.ad");
+  assert.deepEqual(c.candidates, ["curve.add"]);
+  assert.equal(applyTab("curve.ad", c), "curve.add ");
+
+  c = complete(env, "curve.add ");
+  assert.deepEqual(c.candidates, ["poly1", "poly2", "poly3"]);
+  c = complete(env, "curve.add poly");
+  assert.equal(applyTab("curve.add poly", c), null, "nothing more in common");
+
+  c = complete(env, "curve.color M");
+  assert.deepEqual(c.candidates, ['"My Line"']);
+  assert.equal(applyTab("curve.color M", c), 'curve.color "My Line" ');
+
+  c = complete(env, "curve.color Parabola g");
+  assert.deepEqual(c.candidates, ["green", "gray"]);
+  c = complete(env, "curve.param Parabola ");
+  assert.deepEqual(c.candidates, ["a", "b", "c"]);
+  c = complete(env, "grid.toggle o");
+  assert.deepEqual(c.candidates, ["on", "off"]);
+  c = complete(env, "window.select W");
+  assert.deepEqual(c.candidates, ["Window1"]);
+  assert.deepEqual(complete(env, "view.zoom ").candidates, []);
+  assert.deepEqual(complete(env, "nothing.here ").candidates, []);
+  assert.deepEqual(complete(env, "curve.add poly1 a b c ").candidates, []);
+  assert.deepEqual(complete(env, "// comment").candidates, []);
+});
+
+test("menu entries come from the table: valid lines, unique Cmd+1..9", () => {
+  const entries = menuEntries();
+  const accels = entries.filter((e) => e.accel).map((e) => e.accel);
+  assert.equal(new Set(accels).size, accels.length);
+  for (const a of accels) assert.match(a!, /^[1-9]$/);
+  for (const e of entries) assert.ok(parseLine(e.line), e.line);
+  assert.deepEqual(new Set(entries.map((e) => e.group)), new Set(["File", "View", "Window"]));
+});
+
+test("startWorkspace is a valid workspace with the two start curves", () => {
+  const w = startWorkspace();
+  assert.deepEqual(checkWorkspaceValue(w).errors, []);
+  assert.deepEqual(w.windows[0].set.curves.map((c) => c.name), ["Parabola", "Line"]);
+});
+
+test("app.dark: dark, light, auto, toggle flips what is shown", async () => {
+  const env = makeEnv();
+  await runLine(env, "app.dark dark");
+  assert.equal(env.theme.mode, "dark");
+  await runLine(env, "app.dark toggle");
+  assert.equal(env.theme.mode, "light");
+  await runLine(env, "app.dark");
+  assert.equal(env.theme.mode, "dark");
+  await runLine(env, "app.dark off");
+  assert.equal(env.theme.mode, "light");
+  await runLine(env, "app.dark auto");
+  assert.equal(env.theme.mode, "auto");
+  env.theme.system = true; // auto and the system is dark: toggle goes to light
+  await runLine(env, "app.dark toggle");
+  assert.equal(env.theme.mode, "light");
+  await assert.rejects(runLine(env, "app.dark blue"), /not dark, light, auto or toggle/);
+  assert.deepEqual(complete(env, "app.dark ").candidates, ["dark", "light", "auto", "toggle"]);
+});

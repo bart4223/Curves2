@@ -12,8 +12,15 @@
   --stage: #ffffff; --grid: #d6d6d6; --grid2: #ececec; --axis: #222222; --pill: rgba(255,255,255,0.85);
   --btn: #f7f7f7; --btn-hover: #ffffff; --panel: #f6f6f6; --panel-title: #dcdcdc; --accent: #2a62d9; --accent-ink: #ffffff; --bad: #c0392b; --good: #1e7d3a;
 }
+:root.dark {
+  color-scheme: dark;
+  --page: #161616; --bar: #262626; --ink: #e8e8e8; --ink-dim: #9a9a9a; --line: #3c3c3c;
+  --stage: #1b1b1b; --grid: #3a3a3a; --grid2: #2a2a2a; --axis: #e0e0e0; --pill: rgba(27,27,27,0.85);
+  --btn: #333333; --btn-hover: #3d3d3d; --panel: #242424; --panel-title: #333333; --accent: #5b8def; --accent-ink: #0b1220; --bad: #ff7b6b; --good: #6fd08c;
+}
+:root.light { color-scheme: light; }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light) {
     --page: #161616; --bar: #262626; --ink: #e8e8e8; --ink-dim: #9a9a9a; --line: #3c3c3c;
     --stage: #1b1b1b; --grid: #3a3a3a; --grid2: #2a2a2a; --axis: #e0e0e0; --pill: rgba(27,27,27,0.85);
     --btn: #333333; --btn-hover: #3d3d3d; --panel: #242424; --panel-title: #333333; --accent: #5b8def; --accent-ink: #0b1220; --bad: #ff7b6b; --good: #6fd08c;
@@ -80,7 +87,8 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .factor input.num { width: 68px; }
 .swatches { display: flex; gap: 5px; flex-wrap: wrap; }
 .swatch { width: 20px; height: 20px; padding: 0 !important; border-radius: 50% !important; background: var(--l) !important; border: 2px solid transparent !important; }
-@media (prefers-color-scheme: dark) { .swatch { background: var(--d) !important; } }
+html.dark .swatch { background: var(--d) !important; }
+@media (prefers-color-scheme: dark) { html:not(.light) .swatch { background: var(--d) !important; } }
 .swatch.sel { border-color: var(--ink) !important; }
 .status { font-size: 12px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--line); }
 .status.ok { border-color: var(--good); }
@@ -104,6 +112,11 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .panel ul { margin: 0; padding-left: 18px; }
 .panel p { margin: 0; }
 
+/* console: docked along the whole bottom edge */
+.panel.dock-bottom { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: none; border-radius: 0; border-width: 1px 0 0 0; box-shadow: 0 -2px 12px rgba(0,0,0,.18); }
+.panel.dock-bottom .panel-title { border-radius: 0; cursor: default; }
+body.modern .panel.dock-bottom { border-radius: 14px 14px 0 0; }
+body.modern .panel.dock-bottom .panel-title { border-radius: 13px 13px 0 0; }
 /* console */
 .panel[data-panel=console] .panel-body { flex: 1 1 auto; min-height: 0; gap: 6px; }
 .clog { flex: 1 1 auto !important; height: 190px; min-height: 60px; overflow: auto; background: var(--stage); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; user-select: text; }
@@ -126,9 +139,11 @@ body.modern .panel button, body.modern .panel select, body.modern .panel input[t
 body.modern .gwin { border-radius: 12px; box-shadow: 0 6px 22px rgba(40,60,110,.20); }
 body.modern .gwin-title { border-radius: 11px 11px 0 0; }
 body.modern .clog { border-radius: 9px; }
+html.dark body.modern { --page: #12151c; --bar: #1c212b; --line: #2d3442; --stage: #181c25; --grid: #2f3645; --grid2: #232936; --panel: #1d222d; --panel-title: #272e3c; --btn: #2a3140; --btn-hover: #343d50; --accent: #7b93ff; --accent-ink: #0b1020; }
+html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
 @media (prefers-color-scheme: dark) {
-  body.modern { --page: #12151c; --bar: #1c212b; --line: #2d3442; --stage: #181c25; --grid: #2f3645; --grid2: #232936; --panel: #1d222d; --panel-title: #272e3c; --btn: #2a3140; --btn-hover: #343d50; --accent: #7b93ff; --accent-ink: #0b1020; }
-  body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+  html:not(.light) body.modern { --page: #12151c; --bar: #1c212b; --line: #2d3442; --stage: #181c25; --grid: #2f3645; --grid2: #232936; --panel: #1d222d; --panel-title: #272e3c; --btn: #2a3140; --btn-hover: #343d50; --accent: #7b93ff; --accent-ink: #0b1020; }
+  html:not(.light) body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
 }
 </style>
 <main id="windows"></main>

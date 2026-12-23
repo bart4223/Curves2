@@ -34,7 +34,7 @@ host.add({ id: "add", title: "Add curve", width: 300, anchor: "left", x: 12, y: 
 host.add({ id: "curve", title: "Curve", width: 300, anchor: "right", x: 12, y: 36 });
 host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 380 });
 host.add({ id: "editor", title: "Editor", width: 560, anchor: "left", x: 330, y: 170 });
-host.add({ id: "console", title: "Console", width: 640, anchor: "left", x: 12, y: 12, anchorY: "bottom", height: 280 });
+host.add({ id: "console", title: "Console", width: 0, anchor: "left", x: 0, y: 0, dock: "bottom", height: 260 });
 host.add({ id: "help", title: "Help", width: 340, anchor: "left", x: 12, y: 170 });
 
 const app = new AppState();
@@ -81,7 +81,7 @@ document.addEventListener("visibilitychange", () => {
 host.get("control").show();
 void store.load().then((s) => {
   const settings = s ?? defaultSettings();
-  app.load(settings.app.modern, settings.app.restore);
+  app.load(settings.app.modern, settings.app.restore, settings.app.theme);
   host.applyLayout(settings.layout);
   host.get("control").show();
   // fresh start (one window, Parabola and Line) unless "Restore on start" is on

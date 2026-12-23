@@ -1,6 +1,7 @@
 // The bridge between the command table and the app.
 import type { CommandEnv } from "../core/index.ts";
 import { startWorkspace } from "../core/index.ts";
+import { isDark } from "./theme.ts";
 import type { AppState } from "./appstate.ts";
 import type { Console } from "./console.ts";
 import type { FileActions } from "./fileactions.ts";
@@ -19,6 +20,9 @@ export function createEnv(windows: WindowsUi, host: PanelHost, app: AppState, co
     },
     panelNames: () => host.panels.map((p) => p.id).filter((id) => id !== "control"),
     setPanel: (name, mode) => host.get(name)[mode](),
+    getTheme: () => app.theme,
+    isDark,
+    setTheme: (m) => app.setTheme(m),
     getApp: (k) => app.get(k),
     setApp: (k, v) => app.set(k, v),
     clearLog: () => console.clear(),

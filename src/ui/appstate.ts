@@ -1,16 +1,27 @@
-// App wide switches that are remembered: Modern look and Restore on start.
-export type AppKey = "modern" | "restore";
+// App wide switches that are remembered: colour scheme, Modern look and Restore on start.
+import type { ThemeMode } from "../core/index.ts";
+import { applyTheme } from "./theme.ts";
+
+export type AppKey = "modern" | "restore" | "theme";
 
 export class AppState {
+  theme: ThemeMode = "auto";
   modern = false;
   restore = false;
   private listeners: Array<(key: AppKey) => void> = [];
 
-  get(key: AppKey): boolean {
+  get(key: "modern" | "restore"): boolean {
     return this[key];
   }
 
-  set(key: AppKey, value: boolean): void {
+  setTheme(mode: ThemeMode): void {
+    if (this.theme === mode) return;
+    this.theme = mode;
+    applyTheme(mode);
+    this.listeners.forEach((l) => l("theme"));
+  }
+
+  set(key: "modern" | "restore", value: boolean): void {
     if (this[key] === value) return;
     this[key] = value;
     if (key === "modern") this.applyLook();
@@ -18,7 +29,9 @@ export class AppState {
   }
 
   /** Sets both without telling the listeners about a change to save (used when loading). */
-  load(modern: boolean, restore: boolean): void {
+  load(modern: boolean, restore: boolean, theme: ThemeMode): void {
+    this.theme = theme;
+    applyTheme(theme);
     this.modern = modern;
     this.restore = restore;
     this.applyLook();
@@ -29,8 +42,8 @@ export class AppState {
     this.listeners.push(cb);
   }
 
-  snapshot(): { modern: boolean; restore: boolean } {
-    return { modern: this.modern, restore: this.restore };
+  snapshot(): { theme: ThemeMode; modern: boolean; restore: boolean } {
+    return { theme: this.theme, modern: this.modern, restore: this.restore };
   }
 
   private applyLook(): void {

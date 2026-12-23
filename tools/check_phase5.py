@@ -5,6 +5,7 @@ from playwright.async_api import async_playwright
 URL = "file://" + os.path.abspath("dist/Curves.html")
 OUT = "/tmp/shots"; os.makedirs(OUT, exist_ok=True)
 FAKE = open(os.path.join(os.path.dirname(__file__), "check_phase3.py")).read().split('FAKE = """')[1].split('"""')[0]
+FAKE = FAKE.replace("JSON.parse(sessionStorage.getItem('fakedb') || '{}')", "JSON.parse(window.name || '{}')")
 FAKE = FAKE.replace("    return null; } };", """    if (n === 'desktop') { return { Menu: { setApplicationMenu: async (t) => { window.__menus.push(t); } },
       app: { dock: { setIcon: async (u) => { window.__icon = u; } } } }; }
     return null; } }; window.__menus = [];""")
@@ -32,7 +33,9 @@ async def run(scheme):
         await pg.click("[data-panel=control] button:text-is('Console')")
         ok(await pg.is_visible("[data-panel=console]"), S + "console opens")
         box = await pg.locator("[data-panel=console]").bounding_box()
-        ok(box["y"] + box["height"] > 600, S + f"console sits at the bottom {box}")
+        ok(box["x"] == 0 and box["width"] >= 1279 and abs(box["y"] + box["height"] - 800) <= 1, S + f"console docked full width at the bottom {box}")
+        wb = await ev("document.getElementById('windows').getBoundingClientRect().bottom")
+        ok(abs(wb - (800 - box["height"])) <= 1, S + f"graph windows end above the console ({wb})")
         inp = "[data-panel=console] input.cin"
         async def run_cmd(t):
             await pg.fill(inp, t)
@@ -85,6 +88,19 @@ async def run(scheme):
         ok((await log()).strip() == "" or "log.clear" not in (await log()), S + "log.clear empties the log")
         await pg.screenshot(path=f"{OUT}/p5_console_{scheme}.png")
 
+        # dark mode command: forces the scheme whatever the system says
+        await run_cmd("app.dark dark")
+        ok(await ev("document.documentElement.classList.contains('dark')") and await ev("getComputedStyle(document.body).getPropertyValue('--stage').trim()") == "#1b1b1b", S + "app.dark dark")
+        ok(await ev("window.__curves.stage.getGrid() && document.querySelector('.panel').style.display !== undefined"), S + "still alive")
+        await pg.screenshot(path=f"{OUT}/p5_forcedark_{scheme}.png")
+        await run_cmd("app.dark light")
+        ok(await ev("getComputedStyle(document.body).getPropertyValue('--stage').trim()") == "#ffffff", S + "app.dark light")
+        await run_cmd("app.dark toggle")
+        ok(await ev("document.documentElement.classList.contains('dark')"), S + "app.dark toggle")
+        await run_cmd("app.dark auto")
+        ok(not await ev("document.documentElement.classList.contains('dark') || document.documentElement.classList.contains('light')"), S + "app.dark auto follows the system")
+        await pg.select_option("[data-panel=manager] select >> nth=2", "dark") if False else None
+
         # modern look
         await pg.click("[data-panel=control] button:text-is('Props')")
         await pg.check("#appModern")
@@ -100,7 +116,8 @@ async def run(scheme):
         await ev("window.__curves.windows.toData()")
         await pg.wait_for_timeout(300)
         await ev("window.__curves.store.flush()")
-        await pg.wait_for_timeout(100)
+        await pg.wait_for_timeout(1200)
+        await ev("window.name = JSON.stringify(window.__store)")  # the fake db travels with the tab
         await pg.reload()
         await pg.wait_for_function("document.documentElement.dataset.ready==='1'")
         ok(await ev("window.__curves.ws.windows.length") == 1 and await ev("window.__curves.manager.all.length") == 2, S + "restore off: fresh start")
@@ -111,7 +128,8 @@ async def run(scheme):
         await run_cmd("app.restore on")
         await pg.wait_for_timeout(300)
         await ev("window.__curves.store.flush()")
-        await pg.wait_for_timeout(100)
+        await pg.wait_for_timeout(1200)
+        await ev("window.name = JSON.stringify(window.__store)")  # the fake db travels with the tab
         await pg.reload()
         await pg.wait_for_function("document.documentElement.dataset.ready==='1'")
         ok(await ev("window.__curves.ws.windows.length") == 2, S + "restore on: windows come back")

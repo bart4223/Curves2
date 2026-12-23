@@ -1,4 +1,5 @@
 // Curve properties panel: the current curve's name, colour, line size, factors and areas.
+import { isDark } from "./theme.ts";
 import type { Curve, CurveManager } from "../core/index.ts";
 import { areasToData, areasToText, dataToAreas, FIELD_HINTS, factorHint, factorsOf, isValidColor, palette, parseAreasText, resolveColor } from "../core/index.ts";
 import { clear, h } from "./dom.ts";
@@ -17,7 +18,7 @@ export function setupCurvePanel(panel: Panel, manager: CurveManager): void {
   let swatches: HTMLButtonElement[] = [];
   let factors = new Map<string, FactorControl>();
 
-  const dark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const dark = isDark;
 
   function rebuild(): void {
     clear(panel.body);
