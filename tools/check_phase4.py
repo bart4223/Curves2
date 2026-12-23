@@ -24,7 +24,8 @@ async def run(scheme):
         ev = pg.evaluate
         ok(await ev("window.__curves.ws.windows.length") == 1, f"[{scheme}] starts with one window")
         r = await ev("(()=>{const b=document.querySelector('.gwin').getBoundingClientRect();return [b.width,b.height]})()")
-        ok(r[0] >= 1270 and r[1] >= 790, f"first window fills the page {r}")
+        cb = await ev("(()=>{const b=document.getElementById('windows').getBoundingClientRect();return [b.width,b.height]})()")
+        ok(r[0] >= 1270 and r[1] >= 600 and abs(r[1] - cb[1]) <= 1, f"first window fills the free area {r} {cb}")
         ok(await ev("document.querySelector('.l-grid').width") > 1000, "first window canvas is sized")
 
         # new window

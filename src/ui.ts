@@ -29,7 +29,7 @@ const active = createActive(ws, (w) => windows.of(w).stage);
 const { manager, stage } = active;
 const host = new PanelHost($("panels"));
 
-host.add({ id: "control", title: "Curves", width: 830, anchor: "left", x: 12, y: 36 });
+host.add({ id: "control", title: "Curves", width: 0, anchor: "left", x: 0, y: 0, dock: "top" });
 host.add({ id: "add", title: "Add curve", width: 300, anchor: "left", x: 12, y: 170 });
 host.add({ id: "curve", title: "Curve", width: 300, anchor: "right", x: 12, y: 36 });
 host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 380 });

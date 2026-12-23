@@ -82,6 +82,7 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Restore on start for curve sets (checkbox, default off); off = fresh start with one window, Parabola and Line; on = windows and curves of the last session. State per user via `db`, `localStorage` as fallback
 - [x] Modern look checkbox, Reset all
 - [x] Command `app.dark` (dark, light, auto, toggle) and a colour scheme choice in Properties (remembered)
+- [x] Control panel docked along the whole top edge; Arrange button and `window.arrange` (Mac menu Cmd+9) tile all windows over the free area
 - [x] Console docked along the whole bottom edge, graph windows and panels end above it
 - [x] Mac app: menu, Dock icon, no Cmd+Q, shortcuts only Cmd+1–9
 - [x] Log in the console, save log as `.txt`

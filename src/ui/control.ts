@@ -59,6 +59,7 @@ export function setupControl(host: PanelHost, manager: CurveManager, windows: Wi
       h("button", { onclick: () => windows.newWindow(), title: "New empty window" }, "New"),
       h("button", { onclick: () => windows.close(ws.active), title: "Close the active window" }, "Close"),
       h("button", { onclick: () => windows.of(ws.active).startRename(), title: "Rename the active window (also double click on its title)" }, "Rename"),
+      h("button", { onclick: () => windows.arrange(), title: "Tile all windows over the free area" }, "Arrange"),
       h("span", { class: "sep" }),
       h("button", { onclick: () => void openFile(false), title: "Open a curve set into the active window, or a workspace file for all windows" }, "Open…"),
       h("button", { onclick: () => void openFile(true), title: "Open a curve set in a new window" }, "Open as new…"),

@@ -29,6 +29,26 @@ async def run(scheme):
         S = f"[{scheme}] "
         ok(await ev("window.__curves.manager.all.length") == 2, S + "fresh start: Parabola and Line")
 
+        # control panel docked along the top, windows below it
+        cb = await pg.locator("[data-panel=control]").bounding_box()
+        ok(cb["x"] == 0 and cb["y"] == 0 and cb["width"] >= 1279, S + f"control docked full width at the top {cb}")
+        wt = await ev("document.getElementById('windows').getBoundingClientRect().top")
+        ok(abs(wt - cb["height"]) <= 1, S + f"graph windows start below the control panel ({wt})")
+
+        # arrange: tiles the windows over the free area without overlap
+        await ev("window.__curves.windows.newWindow('A'); window.__curves.windows.newWindow('B'); window.__curves.windows.newWindow('C')")
+        await pg.click("[data-panel=control] button:text-is('Arrange')")
+        bs = await ev("window.__curves.ws.windows.map(w=>window.__curves.windows.of(w).bounds())")
+        area = await ev("(()=>{const b=document.getElementById('windows');return [b.clientWidth,b.clientHeight]})()")
+        inside = all(b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["w"] <= area[0] and b["y"] + b["h"] <= area[1] for b in bs)
+        def overlap(a, b): return a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]
+        free = not any(overlap(bs[i], bs[j]) for i in range(len(bs)) for j in range(i + 1, len(bs)))
+        ok(len(bs) == 4 and inside and free, S + f"Arrange tiles 4 windows inside the area, no overlap")
+        await pg.screenshot(path=f"{OUT}/p5_arrange_{scheme}.png")
+        await ev("(async()=>{const c=window.__curves; while (c.ws.windows.length>1) c.windows.close(c.ws.windows[c.ws.windows.length-1]);})()")
+        await pg.wait_for_timeout(100)
+        await run_cmd_early("window.arrange") if False else None
+
         # console panel
         await pg.click("[data-panel=control] button:text-is('Console')")
         ok(await pg.is_visible("[data-panel=console]"), S + "console opens")
@@ -105,7 +125,7 @@ async def run(scheme):
         await pg.click("[data-panel=control] button:text-is('Props')")
         await pg.check("#appModern")
         ok(await ev("document.body.classList.contains('modern')"), S + "modern look on")
-        bg1 = await ev("getComputedStyle(document.querySelector('.panel')).borderRadius")
+        bg1 = await ev("getComputedStyle(document.querySelector('[data-panel=manager]')).borderRadius")
         ok(bg1 == "14px", S + f"modern radius {bg1}")
         await pg.screenshot(path=f"{OUT}/p5_modern_{scheme}.png")
         await run_cmd("app.modern off")

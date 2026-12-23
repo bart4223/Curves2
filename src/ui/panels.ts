@@ -13,8 +13,8 @@ export interface PanelSpec {
   /** "bottom": y is the distance from the bottom edge and `height` is the height of the panel. */
   anchorY?: "top" | "bottom";
   height?: number;
-  /** "bottom": the panel is fixed along the whole bottom edge, not movable (needs `height`). */
-  dock?: "bottom";
+  /** The panel is fixed along the whole top or bottom edge and not movable. A bottom panel needs `height`; a top panel is as high as its content. */
+  dock?: "top" | "bottom";
 }
 
 export class Panel {
@@ -37,8 +37,13 @@ export class Panel {
     this.body = h("div", { class: "panel-body" });
     const close = h("button", { class: "panel-close", title: "Close", onclick: () => this.hide() }, "×");
     const title = h("div", { class: "panel-title" }, h("span", {}, spec.title), close);
-    this.el = h("div", { class: spec.dock ? "panel dock-bottom" : "panel", style: { width: spec.dock ? "" : `${spec.width}px`, display: "none" }, dataset: { panel: spec.id } }, title, this.body);
+    this.el = h("div", { class: spec.dock ? `panel dock-${spec.dock}` : "panel", style: { width: spec.dock ? "" : `${spec.width}px`, display: "none" }, dataset: { panel: spec.id } }, title, this.body);
     this.el.addEventListener("pointerdown", () => host.bringToFront(this));
+    // a docked panel takes space: the graph windows and the other panels stay clear of it
+    if (spec.dock) {
+      const side = spec.dock;
+      new ResizeObserver(() => host.setInset(side, this.opened ? this.el.offsetHeight : 0)).observe(this.el);
+    }
     let drag: { id: number; px: number; py: number } | null = null;
     title.addEventListener("pointerdown", (e) => {
       if ((e.target as HTMLElement).closest("button") || e.button !== 0 || spec.dock) return;
@@ -72,7 +77,7 @@ export class Panel {
     if (this.placed) return;
     if (this.spec.dock) {
       this.placed = true;
-      this.el.style.height = `${this.spec.height ?? 260}px`;
+      if (this.spec.dock === "bottom") this.el.style.height = `${this.spec.height ?? 260}px`;
       return;
     }
     const w = this.host.container.clientWidth;
@@ -90,10 +95,11 @@ export class Panel {
   moveTo(x: number, y: number, clampIt = true): void {
     if (this.spec.dock) return;
     const cw = this.host.container.clientWidth;
-    const ch = Math.max(0, this.host.container.clientHeight - this.host.inset);
+    const top = this.host.insets.top;
+    const ch = Math.max(0, this.host.container.clientHeight - this.host.insets.bottom);
     if (clampIt || cw > 0) {
       x = Math.min(Math.max(x, 80 - this.spec.width), Math.max(80 - this.spec.width, cw - 80));
-      y = Math.min(Math.max(y, 0), Math.max(0, ch - 30));
+      y = Math.min(Math.max(y, top), Math.max(top, ch - 30));
     }
     this.x = x;
     this.y = y;
@@ -109,7 +115,7 @@ export class Panel {
     }
     this.opened = true;
     this.place();
-    if (this.spec.dock) this.host.setInset(this.spec.height ?? 260);
+    if (this.spec.dock) this.host.setInset(this.spec.dock, this.el.offsetHeight || this.spec.height || 0);
     this.el.style.display = "";
     this.host.bringToFront(this);
     this.onShow?.();
@@ -119,7 +125,7 @@ export class Panel {
   hide(): void {
     if (!this.opened) return;
     this.opened = false;
-    if (this.spec.dock) this.host.setInset(0);
+    if (this.spec.dock) this.host.setInset(this.spec.dock, 0);
     this.el.style.display = "none";
     this.onHide?.();
     this.host.changed();
@@ -157,13 +163,14 @@ export class PanelHost {
     return p;
   }
 
-  /** Space taken along the bottom edge by a docked panel: the graph windows end above it. */
-  inset = 0;
+  readonly insets = { top: 0, bottom: 0 };
 
-  setInset(px: number): void {
-    this.inset = px;
+  /** Space taken along an edge by a docked panel. */
+  setInset(side: "top" | "bottom", px: number): void {
+    if (this.insets[side] === px) return;
+    this.insets[side] = px;
     const el = document.getElementById("windows");
-    if (el) el.style.bottom = `${px}px`;
+    if (el) el.style[side] = `${px}px`;
     this.clampAll();
   }
 

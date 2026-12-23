@@ -20,6 +20,7 @@ function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]
     getGrid: (w) => grids.get(w.id) ?? { show: true, alt: false },
     setGrid: (w, g) => void grids.set(w.id, g),
     resetAll: () => void calls.push("reset"),
+    arrangeWindows: () => void calls.push("arrange"),
     panelNames: () => ["add", "curve", "manager", "editor", "console", "help"],
     setPanel: (n, m) => void calls.push(`panel ${n} ${m}`),
     getTheme: () => theme.mode,
@@ -253,4 +254,10 @@ test("app.dark: dark, light, auto, toggle flips what is shown", async () => {
   assert.equal(env.theme.mode, "light");
   await assert.rejects(runLine(env, "app.dark blue"), /not dark, light, auto or toggle/);
   assert.deepEqual(complete(env, "app.dark ").candidates, ["dark", "light", "auto", "toggle"]);
+});
+
+test("window.arrange tiles the windows", async () => {
+  const env = makeEnv();
+  assert.match(await runLine(env, "window.arrange"), /arranged/);
+  assert.deepEqual(env.calls.slice(-1), ["arrange"]);
 });

@@ -20,6 +20,7 @@ export interface CommandEnv {
   getGrid(w: WindowEntry): GridData;
   setGrid(w: WindowEntry, g: GridData): void;
   resetAll(): void;
+  arrangeWindows(): void;
   panelNames(): string[];
   setPanel(name: string, mode: "toggle" | "show" | "hide"): void;
   getTheme(): ThemeMode;
@@ -213,6 +214,16 @@ export const commands: Command[] = [
       } catch (e) {
         throw new CommandError((e as Error).message);
       }
+    },
+  },
+  {
+    name: "window.arrange",
+    params: [],
+    description: "Tile all windows over the free area.",
+    menu: { group: "Window", label: "Arrange Windows", accel: "9" },
+    run: (env) => {
+      env.arrangeWindows();
+      return `${env.workspace.windows.length} window(s) arranged`;
     },
   },
   {

@@ -14,6 +14,7 @@ export function createEnv(windows: WindowsUi, host: PanelHost, app: AppState, co
     workspace: windows.ws,
     getGrid: (w) => windows.of(w).stage.getGrid(),
     setGrid: (w, g) => windows.of(w).stage.setGrid(g.show, g.alt),
+    arrangeWindows: () => windows.arrange(),
     resetAll: () => {
       windows.applyWorkspace(startWorkspace());
       return;

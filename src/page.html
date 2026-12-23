@@ -113,6 +113,11 @@ html.dark .swatch { background: var(--d) !important; }
 .panel p { margin: 0; }
 
 /* console: docked along the whole bottom edge */
+.panel.dock-top { left: 0; right: 0; top: 0; width: auto; max-height: none; border-radius: 0; border-width: 0 0 1px 0; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
+.panel.dock-top .panel-title { border-radius: 0; cursor: default; }
+.panel.dock-top .panel-close { display: none; }
+body.modern .panel.dock-top { border-radius: 0 0 14px 14px; }
+body.modern .panel.dock-top .panel-title { border-radius: 0; }
 .panel.dock-bottom { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: none; border-radius: 0; border-width: 1px 0 0 0; box-shadow: 0 -2px 12px rgba(0,0,0,.18); }
 .panel.dock-bottom .panel-title { border-radius: 0; cursor: default; }
 body.modern .panel.dock-bottom { border-radius: 14px 14px 0 0; }

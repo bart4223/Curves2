@@ -113,6 +113,11 @@ html.dark .swatch { background: var(--d) !important; }
 .panel p { margin: 0; }
 
 /* console: docked along the whole bottom edge */
+.panel.dock-top { left: 0; right: 0; top: 0; width: auto; max-height: none; border-radius: 0; border-width: 0 0 1px 0; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
+.panel.dock-top .panel-title { border-radius: 0; cursor: default; }
+.panel.dock-top .panel-close { display: none; }
+body.modern .panel.dock-top { border-radius: 0 0 14px 14px; }
+body.modern .panel.dock-top .panel-title { border-radius: 0; }
 .panel.dock-bottom { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: none; border-radius: 0; border-width: 1px 0 0 0; box-shadow: 0 -2px 12px rgba(0,0,0,.18); }
 .panel.dock-bottom .panel-title { border-radius: 0; cursor: default; }
 body.modern .panel.dock-bottom { border-radius: 14px 14px 0 0; }
@@ -1258,6 +1263,16 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       }
     },
     {
+      name: "window.arrange",
+      params: [],
+      description: "Tile all windows over the free area.",
+      menu: { group: "Window", label: "Arrange Windows", accel: "9" },
+      run: (env2) => {
+        env2.arrangeWindows();
+        return `${env2.workspace.windows.length} window(s) arranged`;
+      }
+    },
+    {
       name: "window.remove",
       params: [P.windowOpt],
       description: "Close a window (the last one stays).",
@@ -1894,6 +1909,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       workspace: windows2.ws,
       getGrid: (w) => windows2.of(w).stage.getGrid(),
       setGrid: (w, g) => windows2.of(w).stage.setGrid(g.show, g.alt),
+      arrangeWindows: () => windows2.arrange(),
       resetAll: () => {
         windows2.applyWorkspace(startWorkspace());
         return;
@@ -2432,6 +2448,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         h("button", { onclick: () => windows2.newWindow(), title: "New empty window" }, "New"),
         h("button", { onclick: () => windows2.close(ws2.active), title: "Close the active window" }, "Close"),
         h("button", { onclick: () => windows2.of(ws2.active).startRename(), title: "Rename the active window (also double click on its title)" }, "Rename"),
+        h("button", { onclick: () => windows2.arrange(), title: "Tile all windows over the free area" }, "Arrange"),
         h("span", { class: "sep" }),
         h("button", { onclick: () => void openFile(false), title: "Open a curve set into the active window, or a workspace file for all windows" }, "Open\u2026"),
         h("button", { onclick: () => void openFile(true), title: "Open a curve set in a new window" }, "Open as new\u2026"),
@@ -2933,8 +2950,12 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       this.body = h("div", { class: "panel-body" });
       const close = h("button", { class: "panel-close", title: "Close", onclick: () => this.hide() }, "\xD7");
       const title = h("div", { class: "panel-title" }, h("span", {}, spec.title), close);
-      this.el = h("div", { class: spec.dock ? "panel dock-bottom" : "panel", style: { width: spec.dock ? "" : `${spec.width}px`, display: "none" }, dataset: { panel: spec.id } }, title, this.body);
+      this.el = h("div", { class: spec.dock ? `panel dock-${spec.dock}` : "panel", style: { width: spec.dock ? "" : `${spec.width}px`, display: "none" }, dataset: { panel: spec.id } }, title, this.body);
       this.el.addEventListener("pointerdown", () => host2.bringToFront(this));
+      if (spec.dock) {
+        const side = spec.dock;
+        new ResizeObserver(() => host2.setInset(side, this.opened ? this.el.offsetHeight : 0)).observe(this.el);
+      }
       let drag = null;
       title.addEventListener("pointerdown", (e) => {
         if (e.target.closest("button") || e.button !== 0 || spec.dock) return;
@@ -2966,7 +2987,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       if (this.placed) return;
       if (this.spec.dock) {
         this.placed = true;
-        this.el.style.height = `${this.spec.height ?? 260}px`;
+        if (this.spec.dock === "bottom") this.el.style.height = `${this.spec.height ?? 260}px`;
         return;
       }
       const w = this.host.container.clientWidth;
@@ -2982,10 +3003,11 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     moveTo(x, y, clampIt = true) {
       if (this.spec.dock) return;
       const cw = this.host.container.clientWidth;
-      const ch = Math.max(0, this.host.container.clientHeight - this.host.inset);
+      const top = this.host.insets.top;
+      const ch = Math.max(0, this.host.container.clientHeight - this.host.insets.bottom);
       if (clampIt || cw > 0) {
         x = Math.min(Math.max(x, 80 - this.spec.width), Math.max(80 - this.spec.width, cw - 80));
-        y = Math.min(Math.max(y, 0), Math.max(0, ch - 30));
+        y = Math.min(Math.max(y, top), Math.max(top, ch - 30));
       }
       this.x = x;
       this.y = y;
@@ -3000,7 +3022,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       }
       this.opened = true;
       this.place();
-      if (this.spec.dock) this.host.setInset(this.spec.height ?? 260);
+      if (this.spec.dock) this.host.setInset(this.spec.dock, this.el.offsetHeight || this.spec.height || 0);
       this.el.style.display = "";
       this.host.bringToFront(this);
       this.onShow?.();
@@ -3009,7 +3031,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     hide() {
       if (!this.opened) return;
       this.opened = false;
-      if (this.spec.dock) this.host.setInset(0);
+      if (this.spec.dock) this.host.setInset(this.spec.dock, 0);
       this.el.style.display = "none";
       this.onHide?.();
       this.host.changed();
@@ -3041,12 +3063,13 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       if (!p) throw new Error(`no panel ${id}`);
       return p;
     }
-    /** Space taken along the bottom edge by a docked panel: the graph windows end above it. */
-    inset = 0;
-    setInset(px) {
-      this.inset = px;
+    insets = { top: 0, bottom: 0 };
+    /** Space taken along an edge by a docked panel. */
+    setInset(side, px) {
+      if (this.insets[side] === px) return;
+      this.insets[side] = px;
       const el = document.getElementById("windows");
-      if (el) el.style.bottom = `${px}px`;
+      if (el) el.style[side] = `${px}px`;
       this.clampAll();
     }
     bringToFront(p) {
@@ -3647,8 +3670,17 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         }
       });
       this.map.get(ws2.active.id)?.setActive(true);
+      let last = { w: container.clientWidth, h: container.clientHeight };
       new ResizeObserver(() => {
-        for (const gw of this.map.values()) gw.keepVisible();
+        const now = { w: container.clientWidth, h: container.clientHeight };
+        for (const gw of this.map.values()) {
+          const b = gw.bounds();
+          if (b.x === 0 && b.y === 0 && b.w === last.w && b.h === last.h && now.w > 0 && now.h > 0) {
+            gw.setBounds({ x: 0, y: 0, w: now.w, h: now.h }, false);
+          }
+          gw.keepVisible();
+        }
+        last = now;
       }).observe(container);
     }
     defaultBounds(index) {
@@ -3725,6 +3757,24 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       if (act) this.ws.setActive(act);
       this.onChange?.();
     }
+    /** Tiles all windows over the free area: a grid with as many columns as rows (or one more). */
+    arrange() {
+      const n = this.ws.windows.length;
+      const cw = this.container.clientWidth;
+      const ch = this.container.clientHeight;
+      if (n === 0 || cw <= 0 || ch <= 0) return;
+      const cols = Math.ceil(Math.sqrt(n * cw / ch));
+      const rows = Math.ceil(n / cols);
+      const gap = n === 1 ? 0 : 6;
+      const w = (cw - gap * (cols + 1)) / cols;
+      const h2 = (ch - gap * (rows + 1)) / rows;
+      this.ws.windows.forEach((entry, i) => {
+        const c2 = i % cols;
+        const r = Math.floor(i / cols);
+        this.of(entry).setBounds({ x: gap + c2 * (w + gap), y: gap + r * (h2 + gap), w, h: h2 });
+      });
+      this.onChange?.();
+    }
     toData() {
       return {
         format: WORKSPACE_FORMAT,
@@ -3749,7 +3799,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
   var active = createActive(ws, (w) => windows.of(w).stage);
   var { manager, stage } = active;
   var host = new PanelHost($("panels"));
-  host.add({ id: "control", title: "Curves", width: 830, anchor: "left", x: 12, y: 36 });
+  host.add({ id: "control", title: "Curves", width: 0, anchor: "left", x: 0, y: 0, dock: "top" });
   host.add({ id: "add", title: "Add curve", width: 300, anchor: "left", x: 12, y: 170 });
   host.add({ id: "curve", title: "Curve", width: 300, anchor: "right", x: 12, y: 36 });
   host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 380 });

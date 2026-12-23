@@ -42,8 +42,18 @@ export class WindowsUi {
       },
     });
     this.map.get(ws.active.id)?.setActive(true);
+    let last = { w: container.clientWidth, h: container.clientHeight };
     new ResizeObserver(() => {
-      for (const gw of this.map.values()) gw.keepVisible();
+      const now = { w: container.clientWidth, h: container.clientHeight };
+      for (const gw of this.map.values()) {
+        const b = gw.bounds();
+        // a window that filled the whole area keeps filling it (a docked panel appeared or the page changed)
+        if (b.x === 0 && b.y === 0 && b.w === last.w && b.h === last.h && now.w > 0 && now.h > 0) {
+          gw.setBounds({ x: 0, y: 0, w: now.w, h: now.h }, false);
+        }
+        gw.keepVisible();
+      }
+      last = now;
     }).observe(container);
   }
 
@@ -125,6 +135,25 @@ export class WindowsUi {
     });
     const act = data.active !== undefined ? this.ws.getByName(data.active) : undefined;
     if (act) this.ws.setActive(act);
+    this.onChange?.();
+  }
+
+  /** Tiles all windows over the free area: a grid with as many columns as rows (or one more). */
+  arrange(): void {
+    const n = this.ws.windows.length;
+    const cw = this.container.clientWidth;
+    const ch = this.container.clientHeight;
+    if (n === 0 || cw <= 0 || ch <= 0) return;
+    const cols = Math.ceil(Math.sqrt((n * cw) / ch));
+    const rows = Math.ceil(n / cols);
+    const gap = n === 1 ? 0 : 6;
+    const w = (cw - gap * (cols + 1)) / cols;
+    const h = (ch - gap * (rows + 1)) / rows;
+    this.ws.windows.forEach((entry, i) => {
+      const c = i % cols;
+      const r = Math.floor(i / cols);
+      this.of(entry).setBounds({ x: gap + c * (w + gap), y: gap + r * (h + gap), w, h });
+    });
     this.onChange?.();
   }
 
