@@ -8,14 +8,22 @@ export interface PanelLayout {
   open: boolean;
 }
 
+export interface AppSettings {
+  /** Modern look. */
+  modern: boolean;
+  /** Restore the windows and their curves at the start. */
+  restore: boolean;
+}
+
 export interface Settings {
   layout: Record<string, PanelLayout>;
+  app: AppSettings;
   /** The windows (position, size, grid, curves). null: nothing saved yet. */
   workspace: WorkspaceData | null;
 }
 
 export function defaultSettings(): Settings {
-  return { layout: {}, workspace: null };
+  return { layout: {}, app: { modern: false, restore: false }, workspace: null };
 }
 
 /** Takes whatever was stored; broken parts are dropped, never thrown. Returns null if nothing usable. */
@@ -30,6 +38,11 @@ export function parseSettings(raw: unknown): Settings | null {
       if (typeof p.x !== "number" || typeof p.y !== "number" || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
       out.layout[id] = { x: Math.round(p.x), y: Math.round(p.y), open: p.open === true };
     }
+  }
+  if (typeof r.app === "object" && r.app !== null) {
+    const a = r.app as Record<string, unknown>;
+    if (typeof a.modern === "boolean") out.app.modern = a.modern;
+    if (typeof a.restore === "boolean") out.app.restore = a.restore;
   }
   if (r.workspace !== undefined) out.workspace = checkWorkspaceValue(r.workspace).workspace;
   return out;

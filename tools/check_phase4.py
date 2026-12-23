@@ -117,6 +117,8 @@ async def run(scheme):
         await pg.wait_for_timeout(900)
         saved = await ev("window.__store['data/users/u1/settings']")
         ok(len(saved["workspace"]["windows"]) == 2, "workspace saved to db")
+        await pg.evaluate("window.__curves.app.set(\"restore\", true)")
+        await pg.wait_for_timeout(100)
         await pg.reload()
         await pg.wait_for_function("document.documentElement.dataset.ready==='1'")
         ok(await ev("window.__curves.ws.windows.map(w=>w.name).join()") == "Window1,Roots", "windows restored")

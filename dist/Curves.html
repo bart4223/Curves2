@@ -103,9 +103,37 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .panel h4 { margin: 8px 0 2px; }
 .panel ul { margin: 0; padding-left: 18px; }
 .panel p { margin: 0; }
+
+/* console */
+.panel[data-panel=console] .panel-body { flex: 1 1 auto; min-height: 0; gap: 6px; }
+.clog { flex: 1 1 auto !important; height: 190px; min-height: 60px; overflow: auto; background: var(--stage); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; user-select: text; }
+.cline { white-space: pre-wrap; word-break: break-word; }
+.cline.cmd { color: var(--accent); }
+.cline.err { color: var(--bad); }
+.cline.inf { color: var(--ink-dim); }
+.cinput { display: flex; align-items: center; gap: 6px; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cfield { position: relative; flex: 1 1 auto; height: 26px; }
+.cfield > * { position: absolute; inset: 0; font: inherit; padding: 3px 8px; margin: 0; }
+.cghost { color: var(--ink-dim); white-space: pre; overflow: hidden; pointer-events: none; border: 1px solid transparent; }
+.cghost .typed { visibility: hidden; }
+.panel input.cin { background: transparent !important; width: 100%; }
+.cmdhelp { margin: 0; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; user-select: text; }
+/* Modern look: softer colours, rounder corners (light first, dark last) */
+body.modern { --page: #e9edf4; --bar: #dde3ee; --line: #d3dae6; --stage: #fbfcfe; --grid: #d9e0ec; --grid2: #edf1f7; --panel: #fbfcfe; --panel-title: #e4eaf5; --btn: #eef2f9; --btn-hover: #ffffff; --accent: #4f6df0; }
+body.modern .panel { border-radius: 14px; border-color: transparent; box-shadow: 0 8px 28px rgba(40,60,110,.20); }
+body.modern .panel-title { border-radius: 13px 13px 0 0; }
+body.modern .panel button, body.modern .panel select, body.modern .panel input[type=text], body.modern .panel input[type=number] { border-radius: 9px; }
+body.modern .gwin { border-radius: 12px; box-shadow: 0 6px 22px rgba(40,60,110,.20); }
+body.modern .gwin-title { border-radius: 11px 11px 0 0; }
+body.modern .clog { border-radius: 9px; }
+@media (prefers-color-scheme: dark) {
+  body.modern { --page: #12151c; --bar: #1c212b; --line: #2d3442; --stage: #181c25; --grid: #2f3645; --grid2: #232936; --panel: #1d222d; --panel-title: #272e3c; --btn: #2a3140; --btn-hover: #343d50; --accent: #7b93ff; --accent-ink: #0b1020; }
+  body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+}
 </style>
 <main id="windows"></main>
 <div id="panels"></div>
+<script type="application/json" id="claude-artifacts-manifest">{}</script>
 <script>
 "use strict";
 (() => {
@@ -754,80 +782,6 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     return { errors, notes, set: set2 };
   }
 
-  // src/core/samples.ts
-  var ALL = [{ min: null, max: null }];
-  function c(definition, name, color, params, lineSize = 2, areas = ALL) {
-    return { definition, name, color, lineSize, params, areas };
-  }
-  function set(curves, current, ppu = 40) {
-    const s = { format: FORMAT, version: VERSION, view: { cx: 0, cy: 0, pxPerUnit: ppu }, curves };
-    if (current) s.current = current;
-    return s;
-  }
-  var samples = [
-    {
-      id: "lines",
-      name: "01 Lines",
-      description: "Three first degree polynomials: slope a and offset b.",
-      set: set([
-        c("poly1", "Rising", "blue", { a: 1, b: 0 }),
-        c("poly1", "Falling", "red", { a: -0.5, b: 2 }),
-        c("poly1", "Steep", "green", { a: 3, b: -4 })
-      ], "Rising")
-    },
-    {
-      id: "parabolas",
-      name: "02 Parabolas",
-      description: "y = a x^2 with different a: wider, narrower, opening downwards.",
-      set: set([
-        c("poly2", "a=1", "blue", { a: 1, b: 0, c: 0 }),
-        c("poly2", "a=0.25", "orange", { a: 0.25, b: 0, c: 0 }),
-        c("poly2", "a=-0.5", "red", { a: -0.5, b: 0, c: 0 }),
-        c("poly2", "shifted", "purple", { a: 0.5, b: -2, c: 1 })
-      ], "a=1")
-    },
-    {
-      id: "roots",
-      name: "03 Roots",
-      description: "A parabola with roots at -3 and 1, a cubic with roots at -2, 0 and 2, and the x axis as a line.",
-      set: set([
-        c("poly2", "Roots -3 and 1", "red", { a: 1, b: 2, c: -3 }),
-        c("poly3", "Roots -2, 0, 2", "green", { a: 1, b: 0, c: -4, d: 0 }),
-        c("poly1", "x axis", "gray", { a: 0, b: 0 }, 1)
-      ], "Roots -3 and 1")
-    },
-    {
-      id: "cubics",
-      name: "04 Cubics",
-      description: "Third degree polynomials: S shape, two turning points and a flat spot.",
-      set: set([
-        c("poly3", "S shape", "blue", { a: 0.25, b: 0, c: 0, d: 0 }),
-        c("poly3", "Two turns", "teal", { a: 0.3, b: 0, c: -3, d: 1 }),
-        c("poly3", "Flat spot", "pink", { a: -0.2, b: 0, c: 0, d: 2 })
-      ], "S shape")
-    },
-    {
-      id: "gaps",
-      name: "05 Definition areas",
-      description: "Curves that are defined only on parts of x: one interval, and two intervals with a gap.",
-      set: set([
-        c("poly2", "On -3..3", "orange", { a: -0.5, b: 0, c: 4 }, 3, [{ min: -3, max: 3 }]),
-        c("poly1", "Two pieces", "purple", { a: 1, b: -1 }, 3, [{ min: -8, max: -2 }, { min: 2, max: 8 }]),
-        c("poly3", "Right half", "teal", { a: 0.1, b: 0, c: -1, d: 0 }, 2, [{ min: 0, max: null }])
-      ], "On -3..3")
-    },
-    {
-      id: "oldscale",
-      name: "06 Old scale 1",
-      description: "The old default zoom (Scale 1, one pixel per unit) with flat curves over a wide range.",
-      set: set([
-        c("poly2", "Wide parabola", "blue", { a: 4e-3, b: 0, c: -10 }),
-        c("poly3", "Wide cubic", "red", { a: 1e-5, b: 0, c: -0.5, d: 0 }),
-        c("poly1", "Slope", "green", { a: 0.5, b: 10 })
-      ], "Wide parabola", 1)
-    }
-  ];
-
   // src/core/workspace.ts
   var MAX_WINDOWS = 12;
   var Workspace = class {
@@ -1052,9 +1006,89 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     return "curves";
   }
 
+  // src/core/samples.ts
+  var ALL = [{ min: null, max: null }];
+  function c(definition, name, color, params, lineSize = 2, areas = ALL) {
+    return { definition, name, color, lineSize, params, areas };
+  }
+  function set(curves, current, ppu = 40) {
+    const s = { format: FORMAT, version: VERSION, view: { cx: 0, cy: 0, pxPerUnit: ppu }, curves };
+    if (current) s.current = current;
+    return s;
+  }
+  var samples = [
+    {
+      id: "lines",
+      name: "01 Lines",
+      description: "Three first degree polynomials: slope a and offset b.",
+      set: set([
+        c("poly1", "Rising", "blue", { a: 1, b: 0 }),
+        c("poly1", "Falling", "red", { a: -0.5, b: 2 }),
+        c("poly1", "Steep", "green", { a: 3, b: -4 })
+      ], "Rising")
+    },
+    {
+      id: "parabolas",
+      name: "02 Parabolas",
+      description: "y = a x^2 with different a: wider, narrower, opening downwards.",
+      set: set([
+        c("poly2", "a=1", "blue", { a: 1, b: 0, c: 0 }),
+        c("poly2", "a=0.25", "orange", { a: 0.25, b: 0, c: 0 }),
+        c("poly2", "a=-0.5", "red", { a: -0.5, b: 0, c: 0 }),
+        c("poly2", "shifted", "purple", { a: 0.5, b: -2, c: 1 })
+      ], "a=1")
+    },
+    {
+      id: "roots",
+      name: "03 Roots",
+      description: "A parabola with roots at -3 and 1, a cubic with roots at -2, 0 and 2, and the x axis as a line.",
+      set: set([
+        c("poly2", "Roots -3 and 1", "red", { a: 1, b: 2, c: -3 }),
+        c("poly3", "Roots -2, 0, 2", "green", { a: 1, b: 0, c: -4, d: 0 }),
+        c("poly1", "x axis", "gray", { a: 0, b: 0 }, 1)
+      ], "Roots -3 and 1")
+    },
+    {
+      id: "cubics",
+      name: "04 Cubics",
+      description: "Third degree polynomials: S shape, two turning points and a flat spot.",
+      set: set([
+        c("poly3", "S shape", "blue", { a: 0.25, b: 0, c: 0, d: 0 }),
+        c("poly3", "Two turns", "teal", { a: 0.3, b: 0, c: -3, d: 1 }),
+        c("poly3", "Flat spot", "pink", { a: -0.2, b: 0, c: 0, d: 2 })
+      ], "S shape")
+    },
+    {
+      id: "gaps",
+      name: "05 Definition areas",
+      description: "Curves that are defined only on parts of x: one interval, and two intervals with a gap.",
+      set: set([
+        c("poly2", "On -3..3", "orange", { a: -0.5, b: 0, c: 4 }, 3, [{ min: -3, max: 3 }]),
+        c("poly1", "Two pieces", "purple", { a: 1, b: -1 }, 3, [{ min: -8, max: -2 }, { min: 2, max: 8 }]),
+        c("poly3", "Right half", "teal", { a: 0.1, b: 0, c: -1, d: 0 }, 2, [{ min: 0, max: null }])
+      ], "On -3..3")
+    },
+    {
+      id: "oldscale",
+      name: "06 Old scale 1",
+      description: "The old default zoom (Scale 1, one pixel per unit) with flat curves over a wide range.",
+      set: set([
+        c("poly2", "Wide parabola", "blue", { a: 4e-3, b: 0, c: -10 }),
+        c("poly3", "Wide cubic", "red", { a: 1e-5, b: 0, c: -0.5, d: 0 }),
+        c("poly1", "Slope", "green", { a: 0.5, b: 10 })
+      ], "Wide parabola", 1)
+    }
+  ];
+  function startWorkspace() {
+    const m = new CurveManager();
+    m.addCurve(poly2, "Parabola");
+    m.addCurve(poly1, "Line", { a: 0.5, b: 1 });
+    return { format: WORKSPACE_FORMAT, version: WORKSPACE_VERSION, windows: [{ name: "Window1", set: curveSetFromManager(m) }] };
+  }
+
   // src/core/settings.ts
   function defaultSettings() {
-    return { layout: {}, workspace: null };
+    return { layout: {}, app: { modern: false, restore: false }, workspace: null };
   }
   function parseSettings(raw) {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
@@ -1068,8 +1102,752 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
         out.layout[id] = { x: Math.round(p.x), y: Math.round(p.y), open: p.open === true };
       }
     }
+    if (typeof r.app === "object" && r.app !== null) {
+      const a = r.app;
+      if (typeof a.modern === "boolean") out.app.modern = a.modern;
+      if (typeof a.restore === "boolean") out.app.restore = a.restore;
+    }
     if (r.workspace !== void 0) out.workspace = checkWorkspaceValue(r.workspace).workspace;
     return out;
+  }
+
+  // src/core/commands.ts
+  var CommandError = class extends Error {
+  };
+  function scan(line) {
+    const tokens = [];
+    let i = 0;
+    let unclosed = false;
+    while (i < line.length) {
+      const c2 = line[i];
+      if (c2 === " " || c2 === "	") {
+        i++;
+        continue;
+      }
+      if (c2 === "/" && line[i + 1] === "/") break;
+      const start = i;
+      let text = "";
+      let quoted = false;
+      while (i < line.length && line[i] !== " " && line[i] !== "	") {
+        if (line[i] === '"') {
+          quoted = true;
+          i++;
+          const close = line.indexOf('"', i);
+          if (close < 0) {
+            text += line.slice(i);
+            i = line.length;
+            unclosed = true;
+          } else {
+            text += line.slice(i, close);
+            i = close + 1;
+          }
+        } else if (line[i] === "/" && line[i + 1] === "/" && !text && i === start) {
+          break;
+        } else {
+          text += line[i++];
+        }
+      }
+      tokens.push({ text, start, end: i, quoted });
+    }
+    return { tokens, unclosed };
+  }
+  function quoteIfNeeded(s) {
+    return /[\s"]|^\/\//.test(s) || s === "" ? `"${s.replace(/"/g, "")}"` : s;
+  }
+  function onoff(v, current) {
+    if (v === void 0 || v.toLowerCase() === "toggle") return !current;
+    const s = v.toLowerCase();
+    if (["on", "true", "yes", "1"].includes(s)) return true;
+    if (["off", "false", "no", "0"].includes(s)) return false;
+    throw new CommandError(`"${v}" is not on or off`);
+  }
+  function num(v, what) {
+    const n = Number(v.replace(",", "."));
+    if (v.trim() === "" || !Number.isFinite(n)) throw new CommandError(`${what} must be a number, got "${v}"`);
+    return n;
+  }
+  function findFamily(v) {
+    const s = v.toLowerCase();
+    const d = definitions.find((x) => x.id.toLowerCase() === s || x.name.toLowerCase() === s);
+    if (!d) throw new CommandError(`unknown curve family "${v}", use ${definitions.map((x) => x.id).join(", ")}`);
+    return d;
+  }
+  function find(list, v, what) {
+    let hits = list.filter((x) => x.name === v);
+    if (hits.length === 0) hits = list.filter((x) => x.name.toLowerCase() === v.toLowerCase());
+    if (hits.length === 0) hits = list.filter((x) => x.id === v);
+    if (hits.length === 0) throw new CommandError(`no ${what} named "${v}"`);
+    if (hits.length > 1) throw new CommandError(`more than one ${what} is named "${v}", use its id (${hits.map((h2) => h2.id).join(", ")})`);
+    return hits[0];
+  }
+  function mgr(env2) {
+    return env2.workspace.active.manager;
+  }
+  function curveArg(env2, v) {
+    if (v === void 0) {
+      const c2 = mgr(env2).currentCurve;
+      if (!c2) throw new CommandError("there is no current curve");
+      return c2;
+    }
+    return find(mgr(env2).all, v, "curve");
+  }
+  function windowArg(env2, v) {
+    return v === void 0 ? env2.workspace.active : find(env2.workspace.windows, v, "window");
+  }
+  function fmt(n) {
+    return Number(n.toPrecision(6)).toString();
+  }
+  var P = {
+    family: { name: "family", kind: "family", description: "poly1, poly2 or poly3 (line, parabola, cubic)" },
+    curveOpt: { name: "curve", kind: "curve", optional: true, description: "curve name or id, default: the current curve" },
+    curve: { name: "curve", kind: "curve", description: "curve name or id" },
+    windowOpt: { name: "window", kind: "window", optional: true, description: "window name or id, default: the active window" },
+    window: { name: "window", kind: "window", description: "window name or id" },
+    onoff: { name: "state", kind: "onoff", optional: true, description: "on, off or toggle (default)" }
+  };
+  var commands = [
+    {
+      name: "help",
+      params: [{ name: "command", kind: "command", optional: true, description: "a command name" }],
+      description: "List all commands, or show one command with its parameters.",
+      run: (_env, a) => helpText(a[0])
+    },
+    // ----- windows -----
+    {
+      name: "window.list",
+      params: [],
+      description: "List the windows. The active one is marked with *.",
+      run: (env2) => env2.workspace.windows.map((w) => `${w === env2.workspace.active ? "*" : " "} ${w.id}  ${w.name}  (${w.manager.all.length} curves)`).join("\n")
+    },
+    {
+      name: "window.add",
+      params: [{ name: "name", kind: "new", optional: true, description: "name of the new window, default: Window2, Window3\u2026" }],
+      description: "Open a new empty window and make it active.",
+      menu: { group: "Window", label: "New Window", accel: "7" },
+      run: (env2, a) => {
+        try {
+          return `window "${env2.workspace.add(a[0]).name}" added`;
+        } catch (e) {
+          throw new CommandError(e.message);
+        }
+      }
+    },
+    {
+      name: "window.remove",
+      params: [P.windowOpt],
+      description: "Close a window (the last one stays).",
+      menu: { group: "Window", label: "Close Window", accel: "8" },
+      run: (env2, a) => {
+        const w = windowArg(env2, a[0]);
+        try {
+          env2.workspace.remove(w);
+        } catch (e) {
+          throw new CommandError(e.message);
+        }
+        return `window "${w.name}" closed`;
+      }
+    },
+    {
+      name: "window.select",
+      params: [P.window],
+      description: "Make a window the active one. The other commands act on the active window.",
+      run: (env2, a) => {
+        const w = windowArg(env2, a[0]);
+        env2.workspace.setActive(w);
+        return `window "${w.name}" is active`;
+      }
+    },
+    {
+      name: "window.rename",
+      params: [P.window, { name: "name", kind: "new", description: "the new name" }],
+      description: "Rename a window.",
+      run: (env2, a) => {
+        const w = windowArg(env2, a[0]);
+        try {
+          env2.workspace.rename(w, a[1]);
+        } catch (e) {
+          throw new CommandError(e.message);
+        }
+        return `window renamed to "${w.name}"`;
+      }
+    },
+    // ----- curves -----
+    {
+      name: "curve.list",
+      params: [],
+      description: "List the curves of the active window. The current one is marked with *.",
+      run: (env2) => {
+        const m = mgr(env2);
+        if (m.all.length === 0) return "no curves";
+        return m.all.map((c2) => `${c2 === m.currentCurve ? "*" : " "} ${c2.id}  ${c2.name}  ${c2.formula}  ${c2.color}`).join("\n");
+      }
+    },
+    {
+      name: "curve.add",
+      params: [P.family, { name: "name", kind: "new", optional: true, description: "name of the curve, default: Curve1, Curve2\u2026" }],
+      description: "Add a curve with the default factors of its family.",
+      run: (env2, a) => {
+        const c2 = mgr(env2).addCurve(findFamily(a[0]), a[1]);
+        return `curve "${c2.name}" added: ${c2.formula}`;
+      }
+    },
+    {
+      name: "curve.random",
+      params: [{ ...P.family, optional: true }, { name: "name", kind: "new", optional: true, description: "name of the curve" }],
+      description: "Add a curve with random factors (family: random if omitted).",
+      run: (env2, a) => {
+        const def = a[0] ? findFamily(a[0]) : definitions[Math.floor(env2.random() * definitions.length)];
+        const params = {};
+        for (const p of factorsOf(def)) {
+          const lo = Math.max(p.min ?? -10, -10);
+          const hi = Math.min(p.max ?? 10, 10);
+          const span = (hi - lo) * (p.name === "a" ? 0.3 : 0.15);
+          params[p.name] = Math.round((env2.random() * span - span / 2) * 100) / 100;
+        }
+        const c2 = mgr(env2).addCurve(def, a[1], params);
+        return `curve "${c2.name}" added: ${c2.formula}`;
+      }
+    },
+    {
+      name: "curve.remove",
+      params: [P.curveOpt],
+      description: "Remove a curve.",
+      run: (env2, a) => {
+        const c2 = curveArg(env2, a[0]);
+        mgr(env2).removeCurve(c2);
+        return `curve "${c2.name}" removed`;
+      }
+    },
+    {
+      name: "curve.select",
+      params: [P.curve],
+      description: "Make a curve the current one.",
+      run: (env2, a) => {
+        const c2 = curveArg(env2, a[0]);
+        mgr(env2).setCurrentCurve(c2);
+        return `curve "${c2.name}" is current`;
+      }
+    },
+    {
+      name: "curve.rename",
+      params: [P.curve, { name: "name", kind: "new", description: "the new name" }],
+      description: "Rename a curve.",
+      run: (env2, a) => {
+        const c2 = curveArg(env2, a[0]);
+        try {
+          mgr(env2).renameCurve(c2, a[1]);
+        } catch (e) {
+          throw new CommandError(e.message);
+        }
+        return `curve renamed to "${c2.name}"`;
+      }
+    },
+    {
+      name: "curve.color",
+      params: [P.curve, { name: "color", kind: "color", description: `palette name (${palette.map((p) => p.name).join(", ")}) or #rrggbb` }],
+      description: "Set the colour of a curve.",
+      run: (env2, a) => {
+        const c2 = curveArg(env2, a[0]);
+        mgr(env2).setCurveColor(c2, a[1].toLowerCase().startsWith("#") ? a[1] : a[1].toLowerCase());
+        return `curve "${c2.name}" is ${c2.color}`;
+      }
+    },
+    {
+      name: "curve.param",
+      params: [P.curve, { name: "factor", kind: "factor", description: "factor name: a, b, c or d" }, { name: "value", kind: "number", description: "new value, the range of the factor applies" }],
+      description: "Set a factor of a curve.",
+      run: (env2, a) => {
+        const c2 = curveArg(env2, a[0]);
+        const def = c2.definition;
+        const p = factorsOf(def).find((x) => x.name === a[1]);
+        if (!p) throw new CommandError(`${def.id} has no factor "${a[1]}", use ${factorsOf(def).map((x) => x.name).join(", ")}`);
+        const v = num(a[2], "value");
+        if (p.min !== void 0 && v < p.min || p.max !== void 0 && v > p.max) throw new CommandError(`${p.name} must be between ${p.min} and ${p.max}`);
+        mgr(env2).setCurveParam(c2, p.name, v);
+        return `${c2.name}: ${c2.formula}`;
+      }
+    },
+    {
+      name: "curve.size",
+      params: [P.curve, { name: "size", kind: "number", description: "line size in pixels, 1 to 20" }],
+      description: "Set the line size of a curve.",
+      run: (env2, a) => {
+        const c2 = curveArg(env2, a[0]);
+        const v = num(a[1], "size");
+        if (v < 1 || v > 20) throw new CommandError("the line size must be between 1 and 20");
+        mgr(env2).setCurveLineSize(c2, v);
+        return `curve "${c2.name}" has line size ${c2.lineSize}`;
+      }
+    },
+    {
+      name: "curve.areas",
+      params: [P.curve, { name: "areas", kind: "rest", description: 'x areas like -5..-1; 1..5 (".." means everything)' }],
+      description: "Set the x areas where a curve is defined.",
+      run: (env2, a) => {
+        const c2 = curveArg(env2, a[0]);
+        const r = parseAreasText(a[1]);
+        if ("error" in r) throw new CommandError(r.error);
+        mgr(env2).setCurveAreas(c2, dataToAreas(r.areas));
+        return `curve "${c2.name}" is defined on ${a[1]}`;
+      }
+    },
+    // ----- view and grid -----
+    {
+      name: "view.zoom",
+      params: [{ name: "factor", kind: "number", description: "2 zooms in, 0.5 zooms out (around the centre)" }],
+      description: "Zoom the view of the active window.",
+      run: (env2, a) => {
+        const f = num(a[0], "factor");
+        if (f <= 0) throw new CommandError("the factor must be greater than 0");
+        const m = mgr(env2);
+        m.zoomAt(m.view.width / 2, m.view.height / 2, f);
+        return `scale ${fmt(m.view.scale)} (${fmt(m.view.pxPerUnit)} px per unit)`;
+      }
+    },
+    {
+      name: "view.scale",
+      params: [{ name: "scale", kind: "number", description: `units per pixel, like the old presets ${SCALE_PRESETS.join(", ")}` }],
+      description: "Set the scale of the active window (old behaviour: 0.1, 1 or 10).",
+      run: (env2, a) => {
+        const s = num(a[0], "scale");
+        if (s <= 0) throw new CommandError("the scale must be greater than 0");
+        const m = mgr(env2);
+        try {
+          m.setScale(s);
+        } catch (e) {
+          throw new CommandError(e.message);
+        }
+        return `scale ${fmt(m.view.scale)} (${fmt(m.view.pxPerUnit)} px per unit)`;
+      }
+    },
+    {
+      name: "view.center",
+      params: [{ name: "x", kind: "number", description: "x of the new centre" }, { name: "y", kind: "number", description: "y of the new centre" }],
+      description: "Move the centre of the view to a point.",
+      run: (env2, a) => {
+        const m = mgr(env2);
+        m.setView(num(a[0], "x"), num(a[1], "y"), m.view.pxPerUnit);
+        return `centre is ${fmt(m.view.cx)} / ${fmt(m.view.cy)}`;
+      }
+    },
+    {
+      name: "view.reset",
+      params: [],
+      description: "Back to the start view (also double click in the window).",
+      run: (env2) => mgr(env2).resetView()
+    },
+    {
+      name: "grid.toggle",
+      params: [P.onoff],
+      description: "Show or hide the grid of the active window.",
+      run: (env2, a) => {
+        const w = env2.workspace.active;
+        const g = env2.getGrid(w);
+        const show = onoff(a[0], g.show);
+        env2.setGrid(w, { show, alt: g.alt });
+        return `grid ${show ? "on" : "off"}`;
+      }
+    },
+    {
+      name: "grid.alt",
+      params: [P.onoff],
+      description: "Alternate grid colour (every second line) in the active window.",
+      run: (env2, a) => {
+        const w = env2.workspace.active;
+        const g = env2.getGrid(w);
+        const alt = onoff(a[0], g.alt);
+        env2.setGrid(w, { show: g.show, alt });
+        return `alternate grid colour ${alt ? "on" : "off"}`;
+      }
+    },
+    // ----- files, samples, panels, app -----
+    {
+      name: "file.open",
+      params: [],
+      description: "Open a curve set or a workspace file.",
+      menu: { group: "File", label: "Open\u2026" },
+      run: (env2) => env2.openFile()
+    },
+    {
+      name: "file.save",
+      params: [],
+      description: "Save the curves of the active window as a JSON file.",
+      menu: { group: "File", label: "Save Window\u2026" },
+      run: (env2) => env2.saveFile()
+    },
+    {
+      name: "file.saveall",
+      params: [],
+      description: "Save all windows as one workspace file.",
+      menu: { group: "File", label: "Save All\u2026" },
+      run: (env2) => env2.saveAll()
+    },
+    {
+      name: "sample.open",
+      params: [{ name: "sample", kind: "sample", description: "sample id or name, e.g. 01 Lines" }, { name: "new", kind: "text", optional: true, description: '"new" opens it in a new window' }],
+      description: "Open a ready-made curve set.",
+      run: (env2, a) => {
+        if (a[1] !== void 0 && a[1].toLowerCase() !== "new") throw new CommandError(`"${a[1]}": write new, or nothing`);
+        return env2.openSample(a[0], a[1] !== void 0);
+      }
+    },
+    {
+      name: "panel.toggle",
+      params: [{ name: "panel", kind: "panel", description: "add, curve, manager, editor, console or help" }],
+      description: "Show or hide a panel.",
+      run: (env2, a) => panelCommand(env2, a[0], "toggle")
+    },
+    {
+      name: "panel.show",
+      params: [{ name: "panel", kind: "panel", description: "add, curve, manager, editor, console or help" }],
+      description: "Show a panel.",
+      run: (env2, a) => panelCommand(env2, a[0], "show")
+    },
+    {
+      name: "panel.hide",
+      params: [{ name: "panel", kind: "panel", description: "add, curve, manager, editor, console or help" }],
+      description: "Hide a panel.",
+      run: (env2, a) => panelCommand(env2, a[0], "hide")
+    },
+    {
+      name: "app.modern",
+      params: [P.onoff],
+      description: "Modern look on or off (remembered).",
+      run: (env2, a) => {
+        const v = onoff(a[0], env2.getApp("modern"));
+        env2.setApp("modern", v);
+        return `modern look ${v ? "on" : "off"}`;
+      }
+    },
+    {
+      name: "app.restore",
+      params: [P.onoff],
+      description: "Restore the windows and their curves at the next start (remembered).",
+      run: (env2, a) => {
+        const v = onoff(a[0], env2.getApp("restore"));
+        env2.setApp("restore", v);
+        return `restore on start ${v ? "on" : "off"}`;
+      }
+    },
+    {
+      name: "log.clear",
+      params: [],
+      description: "Clear the console log.",
+      run: (env2) => env2.clearLog()
+    },
+    {
+      name: "log.save",
+      params: [],
+      description: "Save the console log as Curves-log.txt.",
+      run: (env2) => env2.saveLog()
+    },
+    {
+      name: "reset.all",
+      params: [],
+      description: "Close all windows and start over with one window and the two start curves. Saved settings stay.",
+      menu: { group: "Window", label: "Reset All" },
+      run: (env2) => {
+        env2.resetAll();
+        return "all windows reset";
+      }
+    }
+  ];
+  function panelCommand(env2, name, mode) {
+    const names = env2.panelNames();
+    const n = names.find((x) => x === name.toLowerCase());
+    if (!n) throw new CommandError(`unknown panel "${name}", use ${names.join(", ")}`);
+    env2.setPanel(n, mode);
+    return "";
+  }
+  function findCommand(name) {
+    const s = name.toLowerCase();
+    return commands.find((c2) => c2.name === s);
+  }
+  function usage(c2) {
+    return [c2.name, ...c2.params.map((p) => p.optional ? `[${p.name}]` : `<${p.name}>`)].join(" ");
+  }
+  function helpText(name) {
+    if (name) {
+      const c2 = findCommand(name);
+      if (!c2) throw new CommandError(`unknown command "${name}"`);
+      return [usage(c2), `  ${c2.description}`, ...c2.params.map((p) => `  ${p.name}: ${p.description}`)].join("\n");
+    }
+    const width = Math.max(...commands.map((c2) => usage(c2).length));
+    return [
+      "Commands (type help <command> for details, Tab completes):",
+      ...commands.map((c2) => `  ${usage(c2).padEnd(width)}  ${c2.description}`),
+      'A line is Object.Method params. Use "quotes" for names with spaces. // starts a comment.',
+      "You can paste several lines: they run in order and stop at the first error."
+    ].join("\n");
+  }
+  function parseLine(line) {
+    const { tokens, unclosed } = scan(line);
+    if (tokens.length === 0) return null;
+    if (unclosed) throw new CommandError("a quote is not closed");
+    const command = findCommand(tokens[0].text);
+    if (!command) {
+      const near = commands.filter((c2) => c2.name.startsWith(tokens[0].text.toLowerCase().split(".")[0])).slice(0, 5);
+      throw new CommandError(`unknown command "${tokens[0].text}"${near.length ? `, did you mean ${near.map((c2) => c2.name).join(", ")}?` : ", type help"}`);
+    }
+    let args = tokens.slice(1).map((t) => t.text);
+    const last = command.params[command.params.length - 1];
+    if (last?.kind === "rest" && args.length > command.params.length) {
+      const restStart = tokens[command.params.length].start;
+      const rest = line.slice(restStart).replace(/\s*\/\/.*$/, "").trim();
+      args = [...args.slice(0, command.params.length - 1), rest];
+    }
+    const required = command.params.filter((p) => !p.optional).length;
+    if (args.length < required) throw new CommandError(`${command.name} needs ${command.params[args.length].name}: ${usage(command)}`);
+    if (args.length > command.params.length) throw new CommandError(`${command.name} has too many parameters: ${usage(command)}`);
+    command.params.forEach((p, i) => {
+      const v = args[i];
+      if (v === void 0) return;
+      if (p.kind === "number") num(v, p.name);
+      else if (p.kind === "family") findFamily(v);
+      else if (p.kind === "color" && !isValidColor(v.startsWith("#") ? v : v.toLowerCase())) throw new CommandError(`"${v}" is not a colour, use ${palette.map((c2) => c2.name).join(", ")} or #rrggbb`);
+      else if (p.kind === "onoff") onoff(v, false);
+      else if (p.kind === "factor" && !/^[a-z]$/i.test(v)) throw new CommandError(`"${v}" is not a factor name`);
+      else if (p.kind === "command" && !findCommand(v)) throw new CommandError(`unknown command "${v}"`);
+    });
+    if (command.name === "curve.areas") {
+      const r = parseAreasText(args[1]);
+      if ("error" in r) throw new CommandError(r.error);
+    }
+    return { command, args };
+  }
+  async function runLine(env2, line) {
+    const p = parseLine(line);
+    if (!p) return "";
+    try {
+      const out = await p.command.run(env2, p.args);
+      return typeof out === "string" ? out : "";
+    } catch (e) {
+      if (e instanceof CommandError) throw e;
+      throw new CommandError(e.message ?? String(e));
+    }
+  }
+  async function runScript(env2, script) {
+    const lines = script.split(/\r?\n/);
+    const result = { executed: 0, output: [] };
+    for (let i = 0; i < lines.length; i++) {
+      try {
+        parseLine(lines[i]);
+      } catch (e) {
+        result.error = { line: i + 1, text: lines[i].trim(), message: e.message };
+        return result;
+      }
+    }
+    for (let i = 0; i < lines.length; i++) {
+      if (!scan(lines[i]).tokens.length) continue;
+      try {
+        const out = await runLine(env2, lines[i]);
+        result.output.push({ line: i + 1, text: lines[i].trim(), out });
+        result.executed++;
+      } catch (e) {
+        result.error = { line: i + 1, text: lines[i].trim(), message: e.message };
+        return result;
+      }
+    }
+    return result;
+  }
+  function optionsFor(env2, p, before) {
+    switch (p.kind) {
+      case "family":
+        return definitions.map((d) => d.id);
+      case "curve":
+        return mgr(env2).all.map((c2) => c2.name);
+      case "window":
+        return env2.workspace.windows.map((w) => w.name);
+      case "color":
+        return palette.map((c2) => c2.name);
+      case "onoff":
+        return ["on", "off", "toggle"];
+      case "panel":
+        return env2.panelNames();
+      case "command":
+        return commands.map((c2) => c2.name);
+      case "sample":
+        return samples.map((s) => s.name);
+      case "factor": {
+        const c2 = before[0] ? mgr(env2).all.find((x) => x.name === before[0] || x.id === before[0]) : mgr(env2).currentCurve;
+        return (c2 ? factorsOf(c2.definition) : factorsOf(definitions[2])).map((f) => f.name);
+      }
+      case "text":
+        return p.name === "new" ? ["new"] : [];
+      default:
+        return [];
+    }
+  }
+  function complete(env2, input) {
+    const { tokens, unclosed } = scan(input);
+    if (input.includes("//") && !unclosed && tokens.length === 0) return { from: input.length, candidates: [] };
+    const endsWithSpace = /\s$/.test(input) && !unclosed;
+    const index = endsWithSpace ? tokens.length : Math.max(0, tokens.length - 1);
+    const partial = endsWithSpace || tokens.length === 0 ? "" : tokens[tokens.length - 1].text;
+    const from = endsWithSpace || tokens.length === 0 ? input.length : tokens[tokens.length - 1].start;
+    let pool;
+    if (index === 0) pool = commands.map((c2) => c2.name);
+    else {
+      const cmd = findCommand(tokens[0].text);
+      if (!cmd) return { from, candidates: [] };
+      const p = cmd.params[index - 1];
+      if (!p) return { from, candidates: [] };
+      pool = optionsFor(env2, p, tokens.slice(1, index).map((t) => t.text));
+    }
+    const low = partial.toLowerCase();
+    const candidates = pool.filter((s) => s.toLowerCase().startsWith(low)).map(quoteIfNeeded);
+    return { from, candidates };
+  }
+  function applyTab(input, c2) {
+    if (c2.candidates.length === 0) return null;
+    const first = c2.candidates[0];
+    let common = first;
+    for (const s of c2.candidates) {
+      let i = 0;
+      while (i < common.length && i < s.length && common[i].toLowerCase() === s[i].toLowerCase()) i++;
+      common = common.slice(0, i);
+    }
+    const done = c2.candidates.length === 1;
+    const text = input.slice(0, c2.from) + (done ? first : common) + (done ? " " : "");
+    return text === input ? null : text;
+  }
+  function suggestion(input, c2) {
+    if (c2.candidates.length === 0) return "";
+    const typed = input.slice(c2.from);
+    const first = c2.candidates[0];
+    return first.toLowerCase().startsWith(typed.toLowerCase()) ? first.slice(typed.length) : "";
+  }
+  function menuEntries() {
+    const out = [
+      { group: "View", label: "Add Curve", line: "panel.toggle add", accel: "1" },
+      { group: "View", label: "Curve Properties", line: "panel.toggle curve", accel: "2" },
+      { group: "View", label: "Window Properties", line: "panel.toggle manager", accel: "3" },
+      { group: "View", label: "Editor", line: "panel.toggle editor", accel: "4" },
+      { group: "View", label: "Console", line: "panel.toggle console", accel: "5" },
+      { group: "View", label: "Help", line: "panel.toggle help", accel: "6" },
+      { group: "View", label: "Modern Look", line: "app.modern", check: "modern" },
+      { group: "View", label: "Restore on Start", line: "app.restore", check: "restore" }
+    ];
+    for (const c2 of commands) if (c2.menu) out.push({ group: c2.menu.group, label: c2.menu.label, line: c2.menu.line ?? c2.name, accel: c2.menu.accel });
+    out.push({ group: "File", label: "Save Log\u2026", line: "log.save" });
+    return out;
+  }
+
+  // src/ui/appstate.ts
+  var AppState = class {
+    modern = false;
+    restore = false;
+    listeners = [];
+    get(key) {
+      return this[key];
+    }
+    set(key, value) {
+      if (this[key] === value) return;
+      this[key] = value;
+      if (key === "modern") this.applyLook();
+      this.listeners.forEach((l) => l(key));
+    }
+    /** Sets both without telling the listeners about a change to save (used when loading). */
+    load(modern, restore) {
+      this.modern = modern;
+      this.restore = restore;
+      this.applyLook();
+      this.listeners.forEach((l) => l("modern"));
+    }
+    onChange(cb) {
+      this.listeners.push(cb);
+    }
+    snapshot() {
+      return { modern: this.modern, restore: this.restore };
+    }
+    applyLook() {
+      document.body.classList.toggle("modern", this.modern);
+      window.dispatchEvent(new Event("themechange"));
+    }
+  };
+
+  // src/ui/fileio.ts
+  function api() {
+    const c2 = window.claude;
+    return c2 && typeof c2.use === "function" ? c2 : void 0;
+  }
+  var downloadsPromise;
+  function getDownloads() {
+    downloadsPromise ??= (async () => {
+      const a = api();
+      if (!a) {
+        return {
+          async save({ filename, data }) {
+            const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1e3);
+          }
+        };
+      }
+      try {
+        return await a.use("downloads") ?? null;
+      } catch {
+        return null;
+      }
+    })();
+    return downloadsPromise;
+  }
+  async function saveText(filename, data) {
+    const d = await getDownloads();
+    if (!d) return "Saving is not available here.";
+    try {
+      await d.save({ filename, data });
+      return null;
+    } catch (e) {
+      return `Saving failed: ${e.message ?? e}`;
+    }
+  }
+  function pickFile() {
+    return new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".json,application/json,text/plain";
+      input.addEventListener("change", async () => {
+        const f = input.files?.[0];
+        if (!f) return resolve(null);
+        try {
+          resolve({ name: f.name, text: await f.text() });
+        } catch {
+          resolve(null);
+        }
+      });
+      input.addEventListener("cancel", () => resolve(null));
+      input.click();
+    });
+  }
+
+  // src/ui/appenv.ts
+  function createEnv(windows2, host2, app2, console, files2) {
+    return {
+      workspace: windows2.ws,
+      getGrid: (w) => windows2.of(w).stage.getGrid(),
+      setGrid: (w, g) => windows2.of(w).stage.setGrid(g.show, g.alt),
+      resetAll: () => {
+        windows2.applyWorkspace(startWorkspace());
+        return;
+      },
+      panelNames: () => host2.panels.map((p) => p.id).filter((id) => id !== "control"),
+      setPanel: (name, mode) => host2.get(name)[mode](),
+      getApp: (k) => app2.get(k),
+      setApp: (k, v) => app2.set(k, v),
+      clearLog: () => console.clear(),
+      saveLog: async () => await saveText("Curves-log.txt", console.text()) ?? "Saved Curves-log.txt",
+      openFile: () => files2.open(false),
+      saveFile: () => files2.save(),
+      saveAll: () => files2.saveAll(),
+      openSample: (id, asNew) => files2.openSample(id, asNew),
+      random: () => Math.random()
+    };
   }
 
   // src/ui/dom.ts
@@ -1096,6 +1874,264 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   }
   function clear(el) {
     while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  // src/ui/console.ts
+  var MAX_LINES = 2e3;
+  function setupConsole(panel) {
+    let env2 = null;
+    const lines = [];
+    const log = h("div", { class: "clog", tabIndex: 0 });
+    const typed = h("span", { class: "typed" });
+    const sug = h("span", { class: "sug" });
+    const ghost = h("div", { class: "cghost" }, typed, sug);
+    const input = h("input", { type: "text", class: "cin", spellcheck: false, autocomplete: "off", placeholder: "Type a command, help lists them" });
+    const row = h("div", { class: "cinput" }, h("span", { class: "prompt" }, ">"), h("div", { class: "cfield" }, ghost, input));
+    panel.body.append(log, row);
+    const history = [];
+    let hpos = 0;
+    function print(text, kind = "out") {
+      if (text === "") return;
+      for (const t of text.split("\n")) {
+        lines.push({ kind, text: t });
+        log.appendChild(h("div", { class: `cline ${kind}` }, t));
+      }
+      while (lines.length > MAX_LINES) {
+        lines.shift();
+        log.firstChild?.remove();
+      }
+      log.scrollTop = log.scrollHeight;
+    }
+    function clear2() {
+      lines.length = 0;
+      while (log.firstChild) log.firstChild.remove();
+    }
+    async function exec(text) {
+      if (!env2) return;
+      const multi = /\r?\n/.test(text.trim());
+      if (!multi) {
+        const line = text.trim();
+        if (!scan(line).tokens.length) return;
+        print(`> ${line}`, "cmd");
+        try {
+          print(await runLine(env2, line), "out");
+        } catch (e) {
+          print(e.message, "err");
+        }
+        return;
+      }
+      const res = await runScript(env2, text);
+      for (const o of res.output) {
+        print(`> ${o.text}`, "cmd");
+        print(o.out, "out");
+      }
+      if (res.error) {
+        print(`> ${res.error.text}`, "cmd");
+        print(`line ${res.error.line}: ${res.error.message}${res.executed ? ` (${res.executed} line(s) ran before)` : " (nothing ran)"}`, "err");
+      } else print(`script done, ${res.executed} line(s)`, "inf");
+    }
+    function refreshGhost() {
+      typed.textContent = input.value;
+      sug.textContent = "";
+      if (!env2 || input.value === "" || input.selectionStart !== input.value.length) return;
+      sug.textContent = suggestion(input.value, complete(env2, input.value));
+    }
+    input.addEventListener("input", refreshGhost);
+    input.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") refreshGhost();
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const v = input.value;
+        if (v.trim() && history[history.length - 1] !== v) history.push(v);
+        hpos = history.length;
+        input.value = "";
+        refreshGhost();
+        void exec(v);
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        if (!env2) return;
+        const c2 = complete(env2, input.value);
+        const next = applyTab(input.value, c2);
+        if (next !== null) input.value = next;
+        else if (c2.candidates.length > 1) print(c2.candidates.join("   "), "inf");
+        refreshGhost();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (history.length === 0) return;
+        hpos = Math.max(0, hpos - 1);
+        input.value = history[hpos] ?? "";
+        refreshGhost();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        hpos = Math.min(history.length, hpos + 1);
+        input.value = history[hpos] ?? "";
+        refreshGhost();
+      } else if (e.key === "Escape") {
+        input.value = "";
+        refreshGhost();
+      } else if (e.key === "ArrowRight" && input.selectionStart === input.value.length && sug.textContent) {
+        e.preventDefault();
+        input.value += sug.textContent;
+        refreshGhost();
+      }
+    });
+    input.addEventListener("paste", (e) => {
+      const t = e.clipboardData?.getData("text") ?? "";
+      if (/\r?\n/.test(t.trim())) {
+        e.preventDefault();
+        void exec(t);
+      }
+    });
+    panel.onShow = () => {
+      if (lines.length === 0 && env2) print("Curves console. Type help for the commands, Tab completes.", "inf");
+      input.focus();
+    };
+    return {
+      setEnv: (e) => env2 = e,
+      exec,
+      print,
+      clear: clear2,
+      text: () => lines.map((l) => l.kind === "inf" ? `# ${l.text}` : l.text).join("\n") + "\n",
+      lineCount: () => lines.length,
+      focus: () => input.focus()
+    };
+  }
+
+  // src/ui/desktop.ts
+  function drawIcon() {
+    const c2 = document.createElement("canvas");
+    c2.width = c2.height = 256;
+    const g = c2.getContext("2d");
+    if (!g) return "";
+    const bg = g.createLinearGradient(0, 0, 256, 256);
+    bg.addColorStop(0, "#3d7bf0");
+    bg.addColorStop(1, "#1c3f9e");
+    g.fillStyle = bg;
+    g.beginPath();
+    g.roundRect(16, 16, 224, 224, 48);
+    g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.35)";
+    g.lineWidth = 2;
+    for (let i = 56; i <= 200; i += 36) {
+      g.beginPath();
+      g.moveTo(i, 40);
+      g.lineTo(i, 216);
+      g.moveTo(40, i);
+      g.lineTo(216, i);
+      g.stroke();
+    }
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(128, 36);
+    g.lineTo(128, 220);
+    g.moveTo(36, 160);
+    g.lineTo(220, 160);
+    g.stroke();
+    g.strokeStyle = "#ffb454";
+    g.lineWidth = 9;
+    g.lineCap = "round";
+    g.beginPath();
+    for (let x = -60; x <= 60; x += 2) {
+      const px = 128 + x * 1.35;
+      const py = 160 - 120 + x * x / 30;
+      if (x === -60) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.stroke();
+    return c2.toDataURL("image/png");
+  }
+  async function setupDesktop(console, app2) {
+    const api3 = window.claude;
+    if (!api3 || typeof api3.use !== "function") return;
+    let desktop = null;
+    try {
+      desktop = await api3.use("desktop");
+    } catch {
+      return;
+    }
+    if (!desktop?.Menu) return;
+    const menu = desktop.Menu;
+    const template = () => {
+      const group = (name) => menuEntries().filter((e) => e.group === name).map((e) => ({
+        label: e.label,
+        // only Cmd+1 to Cmd+9; Cmd+Q is not offered, the app has no Quit
+        ...e.accel ? { accelerator: `CmdOrCtrl+${e.accel}` } : {},
+        ...e.check ? { type: "checkbox", checked: app2.get(e.check) } : {},
+        click: () => void console.exec(e.line)
+      }));
+      return [
+        { label: "File", submenu: group("File") },
+        { role: "editMenu" },
+        { label: "View", submenu: group("View") },
+        { label: "Window", submenu: group("Window") }
+      ];
+    };
+    const apply = () => menu.setApplicationMenu(template()).catch((e) => console.print(`Menu: ${e.message}`, "inf"));
+    await apply();
+    app2.onChange(() => void apply());
+    try {
+      await desktop.app?.dock?.setIcon(drawIcon());
+    } catch {
+    }
+  }
+
+  // src/ui/fileactions.ts
+  function createFileActions(windows2, manager2, editor2) {
+    const ws2 = windows2.ws;
+    return {
+      async open(asNew) {
+        const f = await pickFile();
+        if (!f) return "";
+        if (fileKind(f.text) === "workspace") {
+          if (asNew) return "That is a workspace file. Use Open\u2026 to replace all windows with it.";
+          const r2 = checkWorkspace(f.text);
+          if (!r2.workspace) {
+            const e = r2.errors[0];
+            return `${f.name}: ${e.path} ${e.message}${r2.errors.length > 1 ? ` (and ${r2.errors.length - 1} more)` : ""}`;
+          }
+          windows2.applyWorkspace(r2.workspace);
+          editor2.refresh();
+          return `Opened workspace ${f.name} with ${r2.workspace.windows.length} window(s)`;
+        }
+        const r = checkCurveSet(f.text);
+        if (!r.set) {
+          editor2.loadText(f.text);
+          return `${f.name} has errors, see the editor`;
+        }
+        let msg;
+        if (asNew) {
+          const entry = windows2.newWindow(ws2.uniqueName(safeFileName(f.name.replace(/\.json$/i, ""), "Window")), r.set);
+          msg = entry ? `Opened ${f.name} in a new window` : "";
+        } else {
+          applyCurveSet(manager2, r.set);
+          msg = `Opened ${f.name}`;
+        }
+        editor2.refresh();
+        return msg;
+      },
+      async save() {
+        const name = `${safeFileName(ws2.active.name, "Curves")}.json`;
+        const err = await saveText(name, stringifyCurveSet(curveSetFromManager(manager2)));
+        return err ?? `Saved ${name}`;
+      },
+      async saveAll() {
+        const err = await saveText("Workspace.json", stringifyWorkspace(windows2.toData()));
+        return err ?? "Saved Workspace.json";
+      },
+      openSample(idOrName, asNew) {
+        const key = idOrName.toLowerCase();
+        const s = samples.find((x) => x.id.toLowerCase() === key || x.name.toLowerCase() === key) ?? samples.find((x) => x.id.toLowerCase().startsWith(key));
+        if (!s) throw new Error(`unknown sample "${idOrName}", use ${samples.map((x) => x.id).join(", ")}`);
+        if (asNew) {
+          if (!windows2.newWindow(ws2.uniqueName(s.name), structuredClone(s.set))) throw new Error("the window could not be opened");
+        } else applyCurveSet(manager2, structuredClone(s.set));
+        editor2.refresh();
+        return s.description;
+      }
+    };
   }
 
   // src/ui/factor.ts
@@ -1279,68 +2315,8 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
     return { manager: manager2, stage: stage2, onSwitch: (cb) => switchCbs.push(cb), onAnyChange: (cb) => anyCbs.push(cb) };
   }
 
-  // src/ui/fileio.ts
-  function api() {
-    const c2 = window.claude;
-    return c2 && typeof c2.use === "function" ? c2 : void 0;
-  }
-  var downloadsPromise;
-  function getDownloads() {
-    downloadsPromise ??= (async () => {
-      const a = api();
-      if (!a) {
-        return {
-          async save({ filename, data }) {
-            const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1e3);
-          }
-        };
-      }
-      try {
-        return await a.use("downloads") ?? null;
-      } catch {
-        return null;
-      }
-    })();
-    return downloadsPromise;
-  }
-  async function saveText(filename, data) {
-    const d = await getDownloads();
-    if (!d) return "Saving is not available here.";
-    try {
-      await d.save({ filename, data });
-      return null;
-    } catch (e) {
-      return `Saving failed: ${e.message ?? e}`;
-    }
-  }
-  function pickFile() {
-    return new Promise((resolve) => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = ".json,application/json,text/plain";
-      input.addEventListener("change", async () => {
-        const f = input.files?.[0];
-        if (!f) return resolve(null);
-        try {
-          resolve({ name: f.name, text: await f.text() });
-        } catch {
-          resolve(null);
-        }
-      });
-      input.addEventListener("cancel", () => resolve(null));
-      input.click();
-    });
-  }
-
   // src/ui/control.ts
-  function setupControl(host2, manager2, windows2, editor2) {
+  function setupControl(host2, manager2, windows2, files2) {
     const panel = host2.get("control");
     const ws2 = windows2.ws;
     const combo = h("select", { class: "combo", title: "Current curve" });
@@ -1355,56 +2331,18 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
       timer = setTimeout(() => message.textContent = "", 6e3);
     }
     const show = (id) => () => host2.get(id).toggle();
-    async function openFile(asNew) {
-      const f = await pickFile();
-      if (!f) return;
-      if (fileKind(f.text) === "workspace") {
-        if (asNew) return say("That is a workspace file. Use Open\u2026 to replace all windows with it.");
-        const r2 = checkWorkspace(f.text);
-        if (!r2.workspace) {
-          const e = r2.errors[0];
-          return say(`${f.name}: ${e.path} ${e.message}${r2.errors.length > 1 ? ` (and ${r2.errors.length - 1} more)` : ""}`);
-        }
-        windows2.applyWorkspace(r2.workspace);
-        editor2.refresh();
-        return say(`Opened workspace ${f.name} with ${r2.workspace.windows.length} window(s)`);
-      }
-      const r = checkCurveSet(f.text);
-      if (!r.set) {
-        editor2.loadText(f.text);
-        return say(`${f.name} has errors, see the editor`);
-      }
-      if (asNew) {
-        const entry = windows2.newWindow(ws2.uniqueName(safeFileName(f.name.replace(/\.json$/i, ""), "Window")), r.set);
-        if (entry) say(`Opened ${f.name} in a new window`);
-      } else {
-        applyCurveSet(manager2, r.set);
-        say(`Opened ${f.name}`);
-      }
-      editor2.refresh();
-    }
-    const saveBtn = h("button", { title: "Save the curves of the active window as a JSON file", onclick: async () => {
-      const name = `${safeFileName(ws2.active.name, "Curves")}.json`;
-      const err = await saveText(name, stringifyCurveSet(curveSetFromManager(manager2)));
-      say(err ?? `Saved ${name}`);
-    } }, "Save");
-    const saveAllBtn = h("button", { title: "Save all windows (curves, positions, grid) as one workspace file", onclick: async () => {
-      const err = await saveText("Workspace.json", stringifyWorkspace(windows2.toData()));
-      say(err ?? "Saved Workspace.json");
-    } }, "Save all");
+    const saveBtn = h("button", { title: "Save the curves of the active window as a JSON file", onclick: async () => say(await files2.save()) }, "Save");
+    const saveAllBtn = h("button", { title: "Save all windows (curves, positions, grid) as one workspace file", onclick: async () => say(await files2.saveAll()) }, "Save all");
+    const openFile = async (asNew) => say(await files2.open(asNew));
     void getDownloads().then((d) => {
       if (!d) saveBtn.style.display = saveAllBtn.style.display = "none";
     });
     const sampleSel = h("select", { title: "Ready-made curve sets" }, h("option", { value: "" }, "Samples\u2026"), ...samples.map((s) => h("option", { value: s.id, title: s.description }, s.name)));
     const inNew = h("input", { type: "checkbox", id: "sampleNew" });
     sampleSel.addEventListener("change", () => {
-      const s = samples.find((x) => x.id === sampleSel.value);
+      const id = sampleSel.value;
       sampleSel.value = "";
-      if (!s) return;
-      if (inNew.checked) windows2.newWindow(ws2.uniqueName(s.name), structuredClone(s.set));
-      else applyCurveSet(manager2, structuredClone(s.set));
-      editor2.refresh();
-      say(s.description);
+      if (id) say(files2.openSample(id, inNew.checked));
     });
     panel.body.append(
       h(
@@ -1418,6 +2356,7 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
         h("button", { onclick: show("editor"), title: "Edit the curve set as form or JSON" }, "Editor"),
         sampleSel,
         h("label", { for: "sampleNew", class: "inl", title: "Open samples in a new window" }, inNew, "new window"),
+        h("button", { onclick: show("console"), title: "Console: type commands" }, "Console"),
         h("button", { onclick: show("help") }, "Help")
       ),
       h(
@@ -1701,7 +2640,7 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
       const w = working;
       const view = w.view;
       if (view) {
-        const num = (k) => {
+        const num2 = (k) => {
           const i = h("input", { type: "number", step: "any", value: String(view[k]), class: "num" });
           i.addEventListener("change", () => {
             const v = parseFloat(i.value);
@@ -1712,7 +2651,7 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
           });
           return field(k, `view.${k}`, i);
         };
-        form.append(h("div", { class: "erow view" }, h("b", {}, "View"), num("cx"), num("cy"), num("pxPerUnit")));
+        form.append(h("div", { class: "erow view" }, h("b", {}, "View"), num2("cx"), num2("cy"), num2("pxPerUnit")));
       }
       w.curves.forEach((c2, idx) => form.appendChild(row(w, c2, idx)));
     }
@@ -1841,12 +2780,15 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
         h("li", {}, "Open / Save: curve sets as JSON files; Samples: ready-made sets"),
         h("li", {}, "Drag a panel by its title bar; positions are remembered")
       ),
-      h("p", { class: "dim" }, "Have fun...  (C) by NG MMXV")
+      h("p", { class: "dim" }, "Have fun...  (C) by NG MMXV"),
+      h("h4", {}, "Console"),
+      h("p", {}, "Open the Console and type a command, Tab completes it, Up and Down bring back earlier lines. Pasting several lines runs them as a script: // starts a comment, the first error stops it and names its line. The same commands are in the Mac menu."),
+      h("pre", { class: "cmdhelp" }, helpText())
     );
   }
 
   // src/ui/managerprops.ts
-  function setupManagerPanel(panel, manager2, stage2) {
+  function setupManagerPanel(panel, manager2, stage2, app2, resetAll2) {
     const lineSize = h("select", { title: "Line size of all curves" }, ...[1, 2, 3, 4, 5].map((n) => h("option", { value: String(n) }, String(n))));
     lineSize.addEventListener("change", () => manager2.setAllLineSize(Number(lineSize.value)));
     const grid = h("input", { type: "checkbox", id: "mgrGrid" });
@@ -1879,6 +2821,22 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
       h("div", { class: "field" }, h("label", { for: "mgrAlt" }, "Alternate grid colour"), alt),
       h("div", { class: "field" }, h("label", {}, "Scale"), scale),
       h("div", { class: "buttons" }, h("button", { onclick: () => manager2.resetView(), title: "Back to the start view (also double click)" }, "Reset view"))
+    );
+    const modern = h("input", { type: "checkbox", id: "appModern" });
+    const restore = h("input", { type: "checkbox", id: "appRestore" });
+    modern.addEventListener("change", () => app2.set("modern", modern.checked));
+    restore.addEventListener("change", () => app2.set("restore", restore.checked));
+    const syncApp = () => {
+      modern.checked = app2.modern;
+      restore.checked = app2.restore;
+    };
+    app2.onChange(syncApp);
+    syncApp();
+    panel.body.append(
+      h("h4", {}, "App"),
+      h("div", { class: "field" }, h("label", { for: "appModern", title: "A softer look with rounded corners" }, "Modern look"), modern),
+      h("div", { class: "field" }, h("label", { for: "appRestore", title: "Start with the windows and curves of the last session" }, "Restore on start"), restore),
+      h("div", { class: "buttons" }, h("button", { onclick: resetAll2, title: "Close all windows and start again with one window and two curves" }, "Reset all"))
     );
     manager2.addListener({ viewChanged: sync, curveChanged: sync });
     stage2.onGridChange(sync);
@@ -1939,7 +2897,7 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
       if (this.placed) return;
       const w = this.host.container.clientWidth;
       this.x = this.spec.anchor === "left" ? this.spec.x : w - this.spec.width - this.spec.x;
-      this.y = this.spec.y;
+      this.y = this.spec.anchorY === "bottom" ? this.host.container.clientHeight - (this.spec.height ?? 300) - this.spec.y : this.spec.y;
       this.placed = true;
       this.moveTo(this.x, this.y, false);
     }
@@ -2128,7 +3086,7 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 
   // src/ui/stage.ts
   function readTheme() {
-    const cs = getComputedStyle(document.documentElement);
+    const cs = getComputedStyle(document.body);
     const g = (n) => cs.getPropertyValue(n).trim();
     return {
       dark: window.matchMedia("(prefers-color-scheme: dark)").matches,
@@ -2400,10 +3358,12 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
       curveRemoved: () => invalidate({ curves: true, top: true }),
       viewChanged: () => invalidate()
     });
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    const retheme = () => {
       theme = readTheme();
       invalidate();
-    });
+    };
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
+    window.addEventListener("themechange", retheme);
     new ResizeObserver(() => applySize()).observe(stageEl);
     applySize();
     return {
@@ -2709,19 +3669,26 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   host.add({ id: "curve", title: "Curve", width: 300, anchor: "right", x: 12, y: 36 });
   host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 380 });
   host.add({ id: "editor", title: "Editor", width: 560, anchor: "left", x: 330, y: 170 });
+  host.add({ id: "console", title: "Console", width: 640, anchor: "left", x: 12, y: 12, anchorY: "bottom", height: 280 });
   host.add({ id: "help", title: "Help", width: 340, anchor: "left", x: 12, y: 170 });
+  var app = new AppState();
   setupAddPanel(host.get("add"), manager, stage);
   setupCurvePanel(host.get("curve"), manager);
-  setupManagerPanel(host.get("manager"), manager, stage);
   setupHelpPanel(host.get("help"));
   var editor = setupEditor(host.get("editor"), manager, () => safeFileName(ws.active.name, "Curves"));
-  windows.onMessage = setupControl(host, manager, windows, editor);
+  var files = createFileActions(windows, manager, editor);
+  var cons = setupConsole(host.get("console"));
+  var env = createEnv(windows, host, app, cons, files);
+  cons.setEnv(env);
+  var resetAll = () => void cons.exec("reset.all");
+  setupManagerPanel(host.get("manager"), manager, stage, app, resetAll);
+  windows.onMessage = setupControl(host, manager, windows, files);
   active.onSwitch(() => {
     host.get("add").hide();
     editor.refresh();
   });
   var store = new SettingsStore();
-  var snapshot = () => ({ layout: host.layout(), workspace: windows.toData() });
+  var snapshot = () => ({ layout: host.layout(), app: app.snapshot(), workspace: windows.toData() });
   var savePending = false;
   var save = () => {
     if (savePending) return;
@@ -2734,6 +3701,7 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   host.onLayoutChange = save;
   windows.onChange = save;
   active.onAnyChange(save);
+  app.onChange(save);
   addEventListener("pagehide", () => store.flush());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") store.flush();
@@ -2741,18 +3709,16 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
   host.get("control").show();
   void store.load().then((s) => {
     const settings = s ?? defaultSettings();
+    app.load(settings.app.modern, settings.app.restore);
     host.applyLayout(settings.layout);
     host.get("control").show();
-    if (settings.workspace) {
-      windows.applyWorkspace(settings.workspace);
-    } else {
-      manager.addCurve(poly2, "Parabola");
-      manager.addCurve(poly1, "Line", { a: 0.5, b: 1 });
-    }
+    if (settings.app.restore && settings.workspace) windows.applyWorkspace(settings.workspace);
+    else applyCurveSet(manager, startWorkspace().windows[0].set);
     editor.refresh();
     document.documentElement.dataset.ready = "1";
+    void setupDesktop(cons, app);
   });
-  window.__curves = { manager, stage, host, editor, store, ws, windows, active };
+  window.__curves = { manager, stage, host, editor, store, ws, windows, active, app, cons, env };
 })();
 
 </script>

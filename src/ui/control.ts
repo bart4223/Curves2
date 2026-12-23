@@ -1,13 +1,13 @@
 // Control panel: the main buttons. First row works on curves, second row on windows and files.
 import type { CurveManager } from "../core/index.ts";
-import { applyCurveSet, checkCurveSet, checkWorkspace, curveSetFromManager, fileKind, safeFileName, samples, stringifyCurveSet, stringifyWorkspace } from "../core/index.ts";
+import { samples } from "../core/index.ts";
 import { clear, h } from "./dom.ts";
-import type { Editor } from "./editor.ts";
-import { getDownloads, pickFile, saveText } from "./fileio.ts";
+import type { FileActions } from "./fileactions.ts";
+import { getDownloads } from "./fileio.ts";
 import type { PanelHost } from "./panels.ts";
 import type { WindowsUi } from "./windows.ts";
 
-export function setupControl(host: PanelHost, manager: CurveManager, windows: WindowsUi, editor: Editor): (text: string) => void {
+export function setupControl(host: PanelHost, manager: CurveManager, windows: WindowsUi, files: FileActions): (text: string) => void {
   const panel = host.get("control");
   const ws = windows.ws;
   const combo = h("select", { class: "combo", title: "Current curve" });
@@ -25,44 +25,9 @@ export function setupControl(host: PanelHost, manager: CurveManager, windows: Wi
 
   const show = (id: string) => () => host.get(id).toggle();
 
-  async function openFile(asNew: boolean): Promise<void> {
-    const f = await pickFile();
-    if (!f) return;
-    if (fileKind(f.text) === "workspace") {
-      if (asNew) return say("That is a workspace file. Use Open… to replace all windows with it.");
-      const r = checkWorkspace(f.text);
-      if (!r.workspace) {
-        const e = r.errors[0];
-        return say(`${f.name}: ${e.path} ${e.message}${r.errors.length > 1 ? ` (and ${r.errors.length - 1} more)` : ""}`);
-      }
-      windows.applyWorkspace(r.workspace);
-      editor.refresh();
-      return say(`Opened workspace ${f.name} with ${r.workspace.windows.length} window(s)`);
-    }
-    const r = checkCurveSet(f.text);
-    if (!r.set) {
-      editor.loadText(f.text);
-      return say(`${f.name} has errors, see the editor`);
-    }
-    if (asNew) {
-      const entry = windows.newWindow(ws.uniqueName(safeFileName(f.name.replace(/\.json$/i, ""), "Window")), r.set);
-      if (entry) say(`Opened ${f.name} in a new window`);
-    } else {
-      applyCurveSet(manager, r.set);
-      say(`Opened ${f.name}`);
-    }
-    editor.refresh();
-  }
-
-  const saveBtn = h("button", { title: "Save the curves of the active window as a JSON file", onclick: async () => {
-    const name = `${safeFileName(ws.active.name, "Curves")}.json`;
-    const err = await saveText(name, stringifyCurveSet(curveSetFromManager(manager)));
-    say(err ?? `Saved ${name}`);
-  } }, "Save");
-  const saveAllBtn = h("button", { title: "Save all windows (curves, positions, grid) as one workspace file", onclick: async () => {
-    const err = await saveText("Workspace.json", stringifyWorkspace(windows.toData()));
-    say(err ?? "Saved Workspace.json");
-  } }, "Save all");
+  const saveBtn = h("button", { title: "Save the curves of the active window as a JSON file", onclick: async () => say(await files.save()) }, "Save");
+  const saveAllBtn = h("button", { title: "Save all windows (curves, positions, grid) as one workspace file", onclick: async () => say(await files.saveAll()) }, "Save all");
+  const openFile = async (asNew: boolean) => say(await files.open(asNew));
   void getDownloads().then((d) => {
     if (!d) saveBtn.style.display = saveAllBtn.style.display = "none";
   });
@@ -70,13 +35,9 @@ export function setupControl(host: PanelHost, manager: CurveManager, windows: Wi
   const sampleSel = h("select", { title: "Ready-made curve sets" }, h("option", { value: "" }, "Samples…"), ...samples.map((s) => h("option", { value: s.id, title: s.description }, s.name)));
   const inNew = h("input", { type: "checkbox", id: "sampleNew" });
   sampleSel.addEventListener("change", () => {
-    const s = samples.find((x) => x.id === sampleSel.value);
+    const id = sampleSel.value;
     sampleSel.value = "";
-    if (!s) return;
-    if (inNew.checked) windows.newWindow(ws.uniqueName(s.name), structuredClone(s.set));
-    else applyCurveSet(manager, structuredClone(s.set));
-    editor.refresh();
-    say(s.description);
+    if (id) say(files.openSample(id, inNew.checked));
   });
 
   panel.body.append(
@@ -89,6 +50,7 @@ export function setupControl(host: PanelHost, manager: CurveManager, windows: Wi
       h("button", { onclick: show("editor"), title: "Edit the curve set as form or JSON" }, "Editor"),
       sampleSel,
       h("label", { for: "sampleNew", class: "inl", title: "Open samples in a new window" }, inNew, "new window"),
+      h("button", { onclick: show("console"), title: "Console: type commands" }, "Console"),
       h("button", { onclick: show("help") }, "Help"),
     ),
     h("div", { class: "buttons" },

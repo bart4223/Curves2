@@ -116,6 +116,8 @@ async def run(scheme):
         ok(saved["workspace"]["windows"][0]["grid"]["alt"] is True, "grid option saved")
         await pg.screenshot(path=f"{OUT}/p3_{scheme}_all.png")
         # reload restores
+        await pg.evaluate("window.__curves.app.set(\"restore\", true)")
+        await pg.wait_for_timeout(100)
         await pg.reload()
         await pg.wait_for_function("document.documentElement.dataset.ready==='1'")
         ok(abs(await pg.evaluate("window.__curves.host.get('editor').x") - after) <= 1, "layout restored after reload")

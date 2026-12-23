@@ -1,0 +1,32 @@
+// The bridge between the command table and the app.
+import type { CommandEnv } from "../core/index.ts";
+import { startWorkspace } from "../core/index.ts";
+import type { AppState } from "./appstate.ts";
+import type { Console } from "./console.ts";
+import type { FileActions } from "./fileactions.ts";
+import { saveText } from "./fileio.ts";
+import type { PanelHost } from "./panels.ts";
+import type { WindowsUi } from "./windows.ts";
+
+export function createEnv(windows: WindowsUi, host: PanelHost, app: AppState, console: Console, files: FileActions): CommandEnv {
+  return {
+    workspace: windows.ws,
+    getGrid: (w) => windows.of(w).stage.getGrid(),
+    setGrid: (w, g) => windows.of(w).stage.setGrid(g.show, g.alt),
+    resetAll: () => {
+      windows.applyWorkspace(startWorkspace());
+      return;
+    },
+    panelNames: () => host.panels.map((p) => p.id).filter((id) => id !== "control"),
+    setPanel: (name, mode) => host.get(name)[mode](),
+    getApp: (k) => app.get(k),
+    setApp: (k, v) => app.set(k, v),
+    clearLog: () => console.clear(),
+    saveLog: async () => (await saveText("Curves-log.txt", console.text())) ?? "Saved Curves-log.txt",
+    openFile: () => files.open(false),
+    saveFile: () => files.save(),
+    saveAll: () => files.saveAll(),
+    openSample: (id, asNew) => files.openSample(id, asNew),
+    random: () => Math.random(),
+  };
+}

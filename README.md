@@ -44,7 +44,7 @@ Author: Bart4223
 README.md
 ToDo.md
 package.json, tsconfig.json
-src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings, workspace, workspacefile (commands in Phase 5)
+src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings, workspace, workspacefile, commands
 src/ui.ts        entry point
 src/ui/          stage, graphwindow, windows, active, panels, storage, fileio, control, add, curveprops, managerprops, editor, help (console follows in Phase 5)
 src/page.html    page and styles
@@ -54,6 +54,7 @@ wiki/            GIFs and wiki.md (Phase 7)
 build.mjs        esbuild: src/page.html + src/ui.ts -> dist/Curves.html
 tools/check_phase3.py  browser check (panels, editor, files, saved layout)
 tools/check_phase4.py  browser check (several windows)
+tools/check_phase5.py  browser check (console, commands, modern look, restore, Mac menu)
 tools/make_gifs.py
 ```
 
@@ -84,3 +85,4 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-21 | Graph window: layers, grid and axes, zoom, pan, dark mode, `dist/Curves.html` (Phase 2) |
 | 2026-12-21 | Panels, curve sets as JSON, editor with live check, samples, saved layout, 70 tests (Phase 3) |
 | 2026-12-21 | Several independent graph windows, workspace file, saved windows, 84 tests (Phase 4) |
+| 2026-12-22 | Command table, console with Tab completion and scripts, Modern look, Restore on start, Reset all, Mac menu and Dock icon, 97 tests (Phase 5) |

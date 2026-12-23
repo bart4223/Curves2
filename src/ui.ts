@@ -1,5 +1,10 @@
 // Entry point: builds the workspace (graph windows) and the panels.
-import { defaultSettings, poly1, poly2, safeFileName, Workspace } from "./core/index.ts";
+import { applyCurveSet, defaultSettings, safeFileName, startWorkspace, Workspace } from "./core/index.ts";
+import { AppState } from "./ui/appstate.ts";
+import { createEnv } from "./ui/appenv.ts";
+import { setupConsole } from "./ui/console.ts";
+import { setupDesktop } from "./ui/desktop.ts";
+import { createFileActions } from "./ui/fileactions.ts";
 import { setupAddPanel } from "./ui/add.ts";
 import { createActive } from "./ui/active.ts";
 import { setupControl } from "./ui/control.ts";
@@ -29,14 +34,21 @@ host.add({ id: "add", title: "Add curve", width: 300, anchor: "left", x: 12, y: 
 host.add({ id: "curve", title: "Curve", width: 300, anchor: "right", x: 12, y: 36 });
 host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 380 });
 host.add({ id: "editor", title: "Editor", width: 560, anchor: "left", x: 330, y: 170 });
+host.add({ id: "console", title: "Console", width: 640, anchor: "left", x: 12, y: 12, anchorY: "bottom", height: 280 });
 host.add({ id: "help", title: "Help", width: 340, anchor: "left", x: 12, y: 170 });
 
+const app = new AppState();
 setupAddPanel(host.get("add"), manager, stage);
 setupCurvePanel(host.get("curve"), manager);
-setupManagerPanel(host.get("manager"), manager, stage);
 setupHelpPanel(host.get("help"));
 const editor = setupEditor(host.get("editor"), manager, () => safeFileName(ws.active.name, "Curves"));
-windows.onMessage = setupControl(host, manager, windows, editor);
+const files = createFileActions(windows, manager, editor);
+const cons = setupConsole(host.get("console"));
+const env = createEnv(windows, host, app, cons, files);
+cons.setEnv(env);
+const resetAll = () => void cons.exec("reset.all");
+setupManagerPanel(host.get("manager"), manager, stage, app, resetAll);
+windows.onMessage = setupControl(host, manager, windows, files);
 
 // switching the window: the open Add preview goes away, the editor shows the new window's curves
 active.onSwitch(() => {
@@ -46,7 +58,7 @@ active.onSwitch(() => {
 
 // settings: panel positions and the whole workspace, saved per viewer
 const store = new SettingsStore();
-const snapshot = () => ({ layout: host.layout(), workspace: windows.toData() });
+const snapshot = () => ({ layout: host.layout(), app: app.snapshot(), workspace: windows.toData() });
 // the snapshot is taken after the current change is complete (windows may be replaced in several steps)
 let savePending = false;
 const save = () => {
@@ -60,6 +72,7 @@ const save = () => {
 host.onLayoutChange = save;
 windows.onChange = save;
 active.onAnyChange(save);
+app.onChange(save);
 addEventListener("pagehide", () => store.flush());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") store.flush();
@@ -68,16 +81,15 @@ document.addEventListener("visibilitychange", () => {
 host.get("control").show();
 void store.load().then((s) => {
   const settings = s ?? defaultSettings();
+  app.load(settings.app.modern, settings.app.restore);
   host.applyLayout(settings.layout);
   host.get("control").show();
-  if (settings.workspace) {
-    windows.applyWorkspace(settings.workspace);
-  } else {
-    manager.addCurve(poly2, "Parabola");
-    manager.addCurve(poly1, "Line", { a: 0.5, b: 1 });
-  }
+  // fresh start (one window, Parabola and Line) unless "Restore on start" is on
+  if (settings.app.restore && settings.workspace) windows.applyWorkspace(settings.workspace);
+  else applyCurveSet(manager, startWorkspace().windows[0].set); // the one window that already exists
   editor.refresh();
   document.documentElement.dataset.ready = "1";
+  void setupDesktop(cons, app);
 });
 
-(window as unknown as Record<string, unknown>).__curves = { manager, stage, host, editor, store, ws, windows, active };
+(window as unknown as Record<string, unknown>).__curves = { manager, stage, host, editor, store, ws, windows, active, app, cons, env };

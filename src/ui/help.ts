@@ -1,4 +1,5 @@
 // Help panel (the old welcome text plus the new controls).
+import { helpText } from "../core/index.ts";
 import { h } from "./dom.ts";
 import type { Panel } from "./panels.ts";
 
@@ -23,5 +24,8 @@ export function setupHelpPanel(panel: Panel): void {
       h("li", {}, "Drag a panel by its title bar; positions are remembered"),
     ),
     h("p", { class: "dim" }, "Have fun...  (C) by NG MMXV"),
+    h("h4", {}, "Console"),
+    h("p", {}, "Open the Console and type a command, Tab completes it, Up and Down bring back earlier lines. Pasting several lines runs them as a script: // starts a comment, the first error stops it and names its line. The same commands are in the Mac menu."),
+    h("pre", { class: "cmdhelp" }, helpText()),
   );
 }

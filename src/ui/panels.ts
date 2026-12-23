@@ -10,6 +10,9 @@ export interface PanelSpec {
   anchor: "left" | "right";
   x: number;
   y: number;
+  /** "bottom": y is the distance from the bottom edge and `height` is the height of the panel. */
+  anchorY?: "top" | "bottom";
+  height?: number;
 }
 
 export class Panel {
@@ -67,7 +70,7 @@ export class Panel {
     if (this.placed) return;
     const w = this.host.container.clientWidth;
     this.x = this.spec.anchor === "left" ? this.spec.x : w - this.spec.width - this.spec.x;
-    this.y = this.spec.y;
+    this.y = this.spec.anchorY === "bottom" ? this.host.container.clientHeight - (this.spec.height ?? 300) - this.spec.y : this.spec.y;
     this.placed = true;
     this.moveTo(this.x, this.y, false);
   }

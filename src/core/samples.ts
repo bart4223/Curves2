@@ -1,6 +1,10 @@
 // Ready-made curve sets for the Samples list. They are plain data, checked by the tests.
 import type { AreaData, CurveData, CurveSetData } from "./files.ts";
-import { FORMAT, VERSION } from "./files.ts";
+import { curveSetFromManager, FORMAT, VERSION } from "./files.ts";
+import { poly1, poly2 } from "./definition.ts";
+import { CurveManager } from "./manager.ts";
+import type { WorkspaceData } from "./workspacefile.ts";
+import { WORKSPACE_FORMAT, WORKSPACE_VERSION } from "./workspacefile.ts";
 
 export interface Sample {
   id: string;
@@ -91,4 +95,12 @@ export const samples: Sample[] = [
 
 export function getSample(id: string): Sample | undefined {
   return samples.find((s) => s.id === id);
+}
+
+/** The curves a fresh start and Reset all begin with: one window, a parabola and a line. */
+export function startWorkspace(): WorkspaceData {
+  const m = new CurveManager();
+  m.addCurve(poly2, "Parabola");
+  m.addCurve(poly1, "Line", { a: 0.5, b: 1 });
+  return { format: WORKSPACE_FORMAT, version: WORKSPACE_VERSION, windows: [{ name: "Window1", set: curveSetFromManager(m) }] };
 }

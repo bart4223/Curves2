@@ -4,8 +4,9 @@ import { SCALE_PRESETS } from "../core/index.ts";
 import { h } from "./dom.ts";
 import type { Panel } from "./panels.ts";
 import type { Stage } from "./stage.ts";
+import type { AppState } from "./appstate.ts";
 
-export function setupManagerPanel(panel: Panel, manager: CurveManager, stage: Stage): void {
+export function setupManagerPanel(panel: Panel, manager: CurveManager, stage: Stage, app: AppState, resetAll: () => void): void {
   const lineSize = h("select", { title: "Line size of all curves" }, ...[1, 2, 3, 4, 5].map((n) => h("option", { value: String(n) }, String(n))));
   lineSize.addEventListener("change", () => manager.setAllLineSize(Number(lineSize.value)));
   const grid = h("input", { type: "checkbox", id: "mgrGrid" });
@@ -40,6 +41,22 @@ export function setupManagerPanel(panel: Panel, manager: CurveManager, stage: St
     h("div", { class: "field" }, h("label", { for: "mgrAlt" }, "Alternate grid colour"), alt),
     h("div", { class: "field" }, h("label", {}, "Scale"), scale),
     h("div", { class: "buttons" }, h("button", { onclick: () => manager.resetView(), title: "Back to the start view (also double click)" }, "Reset view")),
+  );
+  const modern = h("input", { type: "checkbox", id: "appModern" });
+  const restore = h("input", { type: "checkbox", id: "appRestore" });
+  modern.addEventListener("change", () => app.set("modern", modern.checked));
+  restore.addEventListener("change", () => app.set("restore", restore.checked));
+  const syncApp = () => {
+    modern.checked = app.modern;
+    restore.checked = app.restore;
+  };
+  app.onChange(syncApp);
+  syncApp();
+  panel.body.append(
+    h("h4", {}, "App"),
+    h("div", { class: "field" }, h("label", { for: "appModern", title: "A softer look with rounded corners" }, "Modern look"), modern),
+    h("div", { class: "field" }, h("label", { for: "appRestore", title: "Start with the windows and curves of the last session" }, "Restore on start"), restore),
+    h("div", { class: "buttons" }, h("button", { onclick: resetAll, title: "Close all windows and start again with one window and two curves" }, "Reset all")),
   );
   manager.addListener({ viewChanged: sync, curveChanged: sync });
   stage.onGridChange(sync);

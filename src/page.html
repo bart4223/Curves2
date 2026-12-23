@@ -103,9 +103,37 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .panel h4 { margin: 8px 0 2px; }
 .panel ul { margin: 0; padding-left: 18px; }
 .panel p { margin: 0; }
+
+/* console */
+.panel[data-panel=console] .panel-body { flex: 1 1 auto; min-height: 0; gap: 6px; }
+.clog { flex: 1 1 auto !important; height: 190px; min-height: 60px; overflow: auto; background: var(--stage); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; user-select: text; }
+.cline { white-space: pre-wrap; word-break: break-word; }
+.cline.cmd { color: var(--accent); }
+.cline.err { color: var(--bad); }
+.cline.inf { color: var(--ink-dim); }
+.cinput { display: flex; align-items: center; gap: 6px; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.cfield { position: relative; flex: 1 1 auto; height: 26px; }
+.cfield > * { position: absolute; inset: 0; font: inherit; padding: 3px 8px; margin: 0; }
+.cghost { color: var(--ink-dim); white-space: pre; overflow: hidden; pointer-events: none; border: 1px solid transparent; }
+.cghost .typed { visibility: hidden; }
+.panel input.cin { background: transparent !important; width: 100%; }
+.cmdhelp { margin: 0; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; user-select: text; }
+/* Modern look: softer colours, rounder corners (light first, dark last) */
+body.modern { --page: #e9edf4; --bar: #dde3ee; --line: #d3dae6; --stage: #fbfcfe; --grid: #d9e0ec; --grid2: #edf1f7; --panel: #fbfcfe; --panel-title: #e4eaf5; --btn: #eef2f9; --btn-hover: #ffffff; --accent: #4f6df0; }
+body.modern .panel { border-radius: 14px; border-color: transparent; box-shadow: 0 8px 28px rgba(40,60,110,.20); }
+body.modern .panel-title { border-radius: 13px 13px 0 0; }
+body.modern .panel button, body.modern .panel select, body.modern .panel input[type=text], body.modern .panel input[type=number] { border-radius: 9px; }
+body.modern .gwin { border-radius: 12px; box-shadow: 0 6px 22px rgba(40,60,110,.20); }
+body.modern .gwin-title { border-radius: 11px 11px 0 0; }
+body.modern .clog { border-radius: 9px; }
+@media (prefers-color-scheme: dark) {
+  body.modern { --page: #12151c; --bar: #1c212b; --line: #2d3442; --stage: #181c25; --grid: #2f3645; --grid2: #232936; --panel: #1d222d; --panel-title: #272e3c; --btn: #2a3140; --btn-hover: #343d50; --accent: #7b93ff; --accent-ink: #0b1020; }
+  body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+}
 </style>
 <main id="windows"></main>
 <div id="panels"></div>
+<script type="application/json" id="claude-artifacts-manifest">{}</script>
 <!--APP-->
 </body>
 </html>

@@ -73,16 +73,16 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Saved layout: all windows with positions, sizes, views, grid options and curve sets (`db` + `user`, `localStorage` fallback), active window; window options (line size, scale, grid) are per window
 - [x] Tests: 84 (workspace, workspace file, settings); `tools/check_phase4.py` with two and three windows (independent zoom and curves, activation, editor follows, grid per window, rename, duplicate name refused, move, sample in new window, close, Save all, saved and restored layout, last window stays)
 
-## Phase 5 – Console and app  (open)
+## Phase 5 – Console and app  (done, waiting for test)
 
-- [ ] One command table as the single source: console, buttons, Mac menu, help, shortcuts, tab completion, grey suggestion
-- [ ] Commands also address windows: `window.add`, `window.remove`, `window.select`; the other commands act on the active window
-- [ ] Commands: `curve.add`, `curve.remove`, `curve.rename`, `curve.color`, `curve.param`, `curve.size`, `view.zoom`, `view.scale`, `grid.toggle`, `log.*`, `help`, `reset.all`
-- [ ] Script lines `Object.Method params`, `//` comments, stops at the first error with the line number
-- [ ] Restore on start for curve sets (checkbox, default off); since Phase 4 the windows and their curves are always restored, the checkbox then makes the curves optional. State per user via `db`, `localStorage` as fallback
-- [ ] Modern look checkbox, Reset all
-- [ ] Mac app: menu, Dock icon, no Cmd+Q, shortcuts only Cmd+1–9
-- [ ] Log in the console, save log as `.txt`
+- [x] One command table as the single source: console, buttons, Mac menu, help, shortcuts, tab completion, grey suggestion
+- [x] Commands also address windows: `window.add`, `window.remove`, `window.select`; the other commands act on the active window
+- [x] Commands: `curve.add`, `curve.remove`, `curve.rename`, `curve.color`, `curve.param`, `curve.size`, `view.zoom`, `view.scale`, `grid.toggle`, `log.*`, `help`, `reset.all`
+- [x] Script lines `Object.Method params`, `//` comments, stops at the first error with the line number
+- [x] Restore on start for curve sets (checkbox, default off); off = fresh start with one window, Parabola and Line; on = windows and curves of the last session. State per user via `db`, `localStorage` as fallback
+- [x] Modern look checkbox, Reset all
+- [x] Mac app: menu, Dock icon, no Cmd+Q, shortcuts only Cmd+1–9
+- [x] Log in the console, save log as `.txt`
 
 ## Phase 6 – Extras  (open, order to be agreed)
 

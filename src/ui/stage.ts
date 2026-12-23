@@ -23,7 +23,7 @@ export interface Stage {
 }
 
 function readTheme(): Theme {
-  const cs = getComputedStyle(document.documentElement);
+  const cs = getComputedStyle(document.body);
   const g = (n: string) => cs.getPropertyValue(n).trim();
   return {
     dark: window.matchMedia("(prefers-color-scheme: dark)").matches,
@@ -322,10 +322,12 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
     curveRemoved: () => invalidate({ curves: true, top: true }),
     viewChanged: () => invalidate(),
   });
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  const retheme = () => {
     theme = readTheme();
     invalidate();
-  });
+  };
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
+  window.addEventListener("themechange", retheme);
   new ResizeObserver(() => applySize()).observe(stageEl);
   applySize();
 
