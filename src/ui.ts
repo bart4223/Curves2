@@ -5,6 +5,7 @@ import { createEnv } from "./ui/appenv.ts";
 import { setupConsole } from "./ui/console.ts";
 import { setupDesktop } from "./ui/desktop.ts";
 import { createFileActions } from "./ui/fileactions.ts";
+import { AnimationUi, setupAnimationPanel } from "./ui/animation.ts";
 import { setupAddPanel } from "./ui/add.ts";
 import { createActive } from "./ui/active.ts";
 import { setupControl } from "./ui/control.ts";
@@ -35,6 +36,7 @@ host.add({ id: "curve", title: "Curve", width: 300, anchor: "right", x: 12, y: 3
 host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 380 });
 host.add({ id: "editor", title: "Editor", width: 560, anchor: "left", x: 330, y: 170 });
 host.add({ id: "console", title: "Console", width: 0, anchor: "left", x: 0, y: 0, dock: "bottom", height: 260 });
+host.add({ id: "animation", title: "Animation", width: 300, anchor: "left", x: 12, y: 330 });
 host.add({ id: "help", title: "Help", width: 340, anchor: "left", x: 12, y: 170 });
 
 const app = new AppState();
@@ -44,7 +46,9 @@ setupHelpPanel(host.get("help"));
 const editor = setupEditor(host.get("editor"), manager, () => safeFileName(ws.active.name, "Curves"));
 const files = createFileActions(windows, manager, editor);
 const cons = setupConsole(host.get("console"));
-const env = createEnv(windows, host, app, cons, files);
+const animUi = new AnimationUi(ws);
+setupAnimationPanel(host.get("animation"), animUi, manager);
+const env = createEnv(windows, host, app, cons, files, animUi.control);
 cons.setEnv(env);
 const resetAll = () => void cons.exec("reset.all");
 setupManagerPanel(host.get("manager"), manager, stage, app, resetAll);
@@ -92,4 +96,4 @@ void store.load().then((s) => {
   void setupDesktop(cons, app);
 });
 
-(window as unknown as Record<string, unknown>).__curves = { manager, stage, host, editor, store, ws, windows, active, app, cons, env };
+(window as unknown as Record<string, unknown>).__curves = { manager, stage, host, editor, store, ws, windows, active, app, cons, env, animUi };

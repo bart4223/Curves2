@@ -1,4 +1,5 @@
 // Graph window: three canvas layers (grid and axes, curves, info), one shared ticker, zoom and pan.
+import { observeResize } from "./dom.ts";
 import { isDark } from "./theme.ts";
 import type { Curve, CurveManager } from "../core/index.ts";
 import { axisTicks, formatTick, positionDecimals, resolveColor, sampleCurve } from "../core/index.ts";
@@ -329,7 +330,7 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
   };
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
   window.addEventListener("themechange", retheme);
-  new ResizeObserver(() => applySize()).observe(stageEl);
+  observeResize(stageEl, () => applySize());
   applySize();
 
   return {

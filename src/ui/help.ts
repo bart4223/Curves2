@@ -19,6 +19,7 @@ export function setupHelpPanel(panel: Panel): void {
       h("li", {}, "Add: new curve with live preview; choose Own formula… to type y = f(x), letters other than x and e become factors"),
       h("li", {}, "…: name, colour, line size, factors and x areas of the current curve"),
       h("li", {}, "Props: line size of all curves, grid, scale"),
+      h("li", {}, "Animate: let a factor of the current curve run from a start to an end value (loop, ping-pong or once); Step moves a twentieth of a pass"),
       h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),
       h("li", {}, "Open / Save: curve sets as JSON files; Samples: ready-made sets"),
       h("li", {}, "Drag a panel by its title bar; positions are remembered"),

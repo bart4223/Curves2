@@ -1,6 +1,6 @@
 // Movable panels above the graph window. Positions and open state can be saved and restored.
 import type { PanelLayout } from "../core/index.ts";
-import { h } from "./dom.ts";
+import { h, observeResize } from "./dom.ts";
 
 export interface PanelSpec {
   id: string;
@@ -42,7 +42,7 @@ export class Panel {
     // a docked panel takes space: the graph windows and the other panels stay clear of it
     if (spec.dock) {
       const side = spec.dock;
-      new ResizeObserver(() => host.setInset(side, this.opened ? this.el.offsetHeight : 0)).observe(this.el);
+      observeResize(this.el, () => host.setInset(side, this.opened ? this.el.offsetHeight : 0));
     }
     let drag: { id: number; px: number; py: number } | null = null;
     title.addEventListener("pointerdown", (e) => {
@@ -147,7 +147,7 @@ export class PanelHost {
 
   constructor(container: HTMLElement) {
     this.container = container;
-    new ResizeObserver(() => this.clampAll()).observe(container);
+    observeResize(container, () => this.clampAll());
   }
 
   add(spec: PanelSpec): Panel {

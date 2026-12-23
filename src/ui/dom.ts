@@ -31,3 +31,19 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 export function clear(el: Element): void {
   while (el.firstChild) el.removeChild(el.firstChild);
 }
+
+/** ResizeObserver whose reaction runs in the next frame, so that layout changes made in it
+ *  cannot trigger "ResizeObserver loop completed with undelivered notifications". */
+export function observeResize(el: Element, cb: () => void): ResizeObserver {
+  let queued = false;
+  const ro = new ResizeObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      cb();
+    });
+  });
+  ro.observe(el);
+  return ro;
+}

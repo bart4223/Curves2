@@ -47,6 +47,7 @@ export function setupControl(host: PanelHost, manager: CurveManager, windows: Wi
       combo,
       h("button", { onclick: show("curve"), title: "Properties of the current curve" }, "…"),
       h("button", { onclick: show("manager"), title: "Properties of the active window: line size, grid, scale" }, "Props"),
+      h("button", { onclick: show("animation"), title: "Animate a factor of the current curve" }, "Animate"),
       h("button", { onclick: show("editor"), title: "Edit the curve set as form or JSON" }, "Editor"),
       sampleSel,
       h("label", { for: "sampleNew", class: "inl", title: "Open samples in a new window" }, inNew, "new window"),

@@ -64,6 +64,8 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .panel button { cursor: pointer; }
 .panel button:hover:not(:disabled) { background: var(--btn-hover); }
 .panel button:disabled { opacity: .45; cursor: default; }
+.panel button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
+.field > input[type=number] { flex: 1 1 auto; min-width: 0; }
 .panel button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .panel button.primary:disabled { background: var(--btn); color: var(--ink); border-color: var(--line); }
 .panel input.invalid { border-color: var(--bad); outline: 1px solid var(--bad); }
@@ -1500,6 +1502,85 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     return out;
   }
 
+  // src/core/animation.ts
+  var ANIM_MODES = ["loop", "pingpong", "once"];
+  var STEP_FRACTION = 1 / 20;
+  function animFraction(mode, p) {
+    if (mode === "once") return Math.min(1, Math.max(0, p));
+    if (mode === "loop") return p - Math.floor(p);
+    const q = p - 2 * Math.floor(p / 2);
+    return q <= 1 ? q : 2 - q;
+  }
+  function checkAnimConfig(c2) {
+    if (!/^[a-z]$/i.test(c2.factor)) return "the factor must be one letter";
+    if (!Number.isFinite(c2.from) || !Number.isFinite(c2.to)) return "from and to must be numbers";
+    if (c2.from === c2.to) return "from and to must differ";
+    if (!Number.isFinite(c2.seconds) || c2.seconds < 0.1 || c2.seconds > 600) return "the time for one pass must be between 0.1 and 600 seconds";
+    if (!ANIM_MODES.includes(c2.mode)) return `the mode must be ${ANIM_MODES.join(", ")}`;
+    return null;
+  }
+  var Animator = class {
+    cfg;
+    /** Progress in passes: 1 is one full pass from `from` to `to`. */
+    p = 0;
+    playing = false;
+    constructor(cfg) {
+      const e = checkAnimConfig(cfg);
+      if (e) throw new Error(e);
+      this.cfg = { ...cfg };
+    }
+    get config() {
+      return { ...this.cfg };
+    }
+    get progress() {
+      return this.p;
+    }
+    /** True after a "once" animation reached its end. */
+    get finished() {
+      return this.cfg.mode === "once" && this.p >= 1;
+    }
+    /** The factor value for the current progress. */
+    get value() {
+      return this.cfg.from + (this.cfg.to - this.cfg.from) * animFraction(this.cfg.mode, this.p);
+    }
+    /** New settings; the animation starts again from the beginning. */
+    configure(cfg) {
+      const e = checkAnimConfig(cfg);
+      if (e) throw new Error(e);
+      this.cfg = { ...cfg };
+      this.p = 0;
+    }
+    play() {
+      if (this.finished) this.p = 0;
+      this.playing = true;
+    }
+    pause() {
+      this.playing = false;
+    }
+    /** Stops and goes back to the start value. */
+    stop() {
+      this.playing = false;
+      this.p = 0;
+    }
+    /** Moves by n steps (negative: back) and pauses. */
+    step(n) {
+      this.playing = false;
+      this.p += n * STEP_FRACTION;
+      if (this.cfg.mode === "once") this.p = Math.min(1, Math.max(0, this.p));
+      else if (this.p < 0) this.p += Math.ceil(-this.p / 2) * 2;
+    }
+    /** Advances by the time that passed. Returns the new value, or null when nothing is playing. */
+    tick(dtSeconds) {
+      if (!this.playing) return null;
+      this.p += Math.max(0, dtSeconds) / this.cfg.seconds;
+      if (this.cfg.mode === "once" && this.p >= 1) {
+        this.p = 1;
+        this.playing = false;
+      }
+      return this.value;
+    }
+  };
+
   // src/core/commands.ts
   var CommandError = class extends Error {
   };
@@ -1606,6 +1687,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     windowOpt: { name: "window", kind: "window", optional: true, description: "window name or id, default: the active window" },
     window: { name: "window", kind: "window", description: "window name or id" },
     theme: { name: "mode", kind: "theme", optional: true, description: "dark (on), light (off), auto (follow the system) or toggle (default)" },
+    animmode: { name: "mode", kind: "animmode", optional: true, description: "loop (default), pingpong or once" },
     onoff: { name: "state", kind: "onoff", optional: true, description: "on, off or toggle (default)" }
   };
   var commands = [
@@ -1923,6 +2005,31 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       run: (env2, a) => panelCommand(env2, a[0], "hide")
     },
     {
+      name: "anim.start",
+      params: [
+        { name: "factor", kind: "factor", description: "the factor of the current curve to animate" },
+        { name: "from", kind: "number", description: "start value" },
+        { name: "to", kind: "number", description: "end value" },
+        { name: "seconds", kind: "number", optional: true, description: "seconds for one pass, default 4" },
+        P.animmode
+      ],
+      description: "Animate a factor of the current curve and start playing.",
+      run: (env2, a) => {
+        const mode = (a[4] ?? "loop").toLowerCase();
+        return env2.anim.start(a[0], num(a[1], "from"), num(a[2], "to"), a[3] === void 0 ? 4 : num(a[3], "seconds"), mode);
+      }
+    },
+    { name: "anim.play", params: [], description: "Play or resume the animation of the active window.", run: (env2) => env2.anim.play() },
+    { name: "anim.pause", params: [], description: "Pause the animation of the active window.", run: (env2) => env2.anim.pause() },
+    { name: "anim.stop", params: [], description: "Stop the animation and go back to the start value.", run: (env2) => env2.anim.stop() },
+    {
+      name: "anim.step",
+      params: [{ name: "steps", kind: "number", optional: true, description: "number of steps (a twentieth of a pass each), negative goes back, default 1" }],
+      description: "Pause and move the animation by steps.",
+      run: (env2, a) => env2.anim.step(a[0] === void 0 ? 1 : num(a[0], "steps"))
+    },
+    { name: "anim.status", params: [], description: "Show what is animated in the active window.", run: (env2) => env2.anim.status() },
+    {
       name: "app.dark",
       params: [P.theme],
       description: "Dark mode: dark, light, auto (follow the system) or toggle (remembered).",
@@ -2030,6 +2137,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       else if (p.kind === "color" && !isValidColor(v.startsWith("#") ? v : v.toLowerCase())) throw new CommandError(`"${v}" is not a colour, use ${palette.map((c2) => c2.name).join(", ")} or #rrggbb`);
       else if (p.kind === "onoff") onoff(v, false);
       else if (p.kind === "theme") themeMode(v, false);
+      else if (p.kind === "animmode" && !ANIM_MODES.includes(v.toLowerCase())) throw new CommandError(`"${v}" is not ${ANIM_MODES.join(", ")}`);
       else if (p.kind === "factor" && !/^[a-z]$/i.test(v)) throw new CommandError(`"${v}" is not a factor name`);
       else if (p.kind === "command" && !findCommand(v)) throw new CommandError(`unknown command "${v}"`);
     });
@@ -2088,6 +2196,8 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         return ["on", "off", "toggle"];
       case "theme":
         return ["dark", "light", "auto", "toggle"];
+      case "animmode":
+        return [...ANIM_MODES];
       case "panel":
         return env2.panelNames();
       case "command":
@@ -2151,6 +2261,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       { group: "View", label: "Editor", line: "panel.toggle editor", accel: "4" },
       { group: "View", label: "Console", line: "panel.toggle console", accel: "5" },
       { group: "View", label: "Help", line: "panel.toggle help", accel: "6" },
+      { group: "View", label: "Animation", line: "panel.toggle animation" },
       { group: "View", label: "Toggle Dark Mode", line: "app.dark toggle" },
       { group: "View", label: "Modern Look", line: "app.modern", check: "modern" },
       { group: "View", label: "Restore on Start", line: "app.restore", check: "restore" }
@@ -2277,8 +2388,9 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
   }
 
   // src/ui/appenv.ts
-  function createEnv(windows2, host2, app2, console, files2) {
+  function createEnv(windows2, host2, app2, console, files2, anim) {
     return {
+      anim,
       workspace: windows2.ws,
       getGrid: (w) => windows2.of(w).stage.getGrid(),
       setGrid: (w, g) => windows2.of(w).stage.setGrid(g.show, g.alt),
@@ -2328,6 +2440,19 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
   }
   function clear(el) {
     while (el.firstChild) el.removeChild(el.firstChild);
+  }
+  function observeResize(el, cb) {
+    let queued = false;
+    const ro = new ResizeObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        cb();
+      });
+    });
+    ro.observe(el);
+    return ro;
   }
 
   // src/ui/console.ts
@@ -2586,6 +2711,227 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         return s.description;
       }
     };
+  }
+
+  // src/ui/animation.ts
+  var AnimationUi = class {
+    ws;
+    entries = /* @__PURE__ */ new Map();
+    raf = 0;
+    last = 0;
+    listeners = [];
+    control;
+    constructor(ws2) {
+      this.ws = ws2;
+      this.control = {
+        start: (f, a, b, s, m) => this.start(f, a, b, s, m),
+        play: () => this.play(),
+        pause: () => this.pause(),
+        stop: () => this.stop(),
+        step: (n) => this.step(n),
+        status: () => this.status()
+      };
+    }
+    /** Called after every tick and every change (the panel shows the value). */
+    onChange(cb) {
+      this.listeners.push(cb);
+    }
+    emit() {
+      this.listeners.forEach((l) => l());
+    }
+    get manager() {
+      return this.ws.active.manager;
+    }
+    entry() {
+      return this.entries.get(this.ws.active.id);
+    }
+    /** The curve an entry belongs to, or undefined when it was removed (then the entry goes too). */
+    curveOf(windowId, e) {
+      const win = this.ws.getById(windowId);
+      const c2 = win?.manager.all.find((x) => x.id === e.curveId);
+      if (!c2) this.entries.delete(windowId);
+      return c2;
+    }
+    need() {
+      const e = this.entry();
+      const c2 = e && this.curveOf(this.ws.active.id, e);
+      if (!e || !c2) throw new CommandError("nothing is animated in this window, use anim.start or the Animation panel");
+      return { e, c: c2 };
+    }
+    apply(windowId, e) {
+      const c2 = this.curveOf(windowId, e);
+      if (!c2) return;
+      this.ws.getById(windowId)?.manager.setCurveParam(c2, e.anim.config.factor, e.anim.value);
+    }
+    start(factor2, from, to, seconds, mode) {
+      const c2 = this.manager.currentCurve;
+      if (!c2) throw new CommandError("there is no current curve to animate");
+      const f = factor2.toLowerCase();
+      const p = factorsOf(c2.definition).find((x) => x.name === f);
+      if (!p) throw new CommandError(`${c2.name} has no factor "${factor2}", use ${factorsOf(c2.definition).map((x) => x.name).join(", ")}`);
+      if (p.min !== void 0 && (from < p.min || to < p.min) || p.max !== void 0 && (from > p.max || to > p.max)) {
+        throw new CommandError(`${p.name} must stay between ${p.min} and ${p.max}`);
+      }
+      const cfg = { factor: f, from, to, seconds, mode };
+      const err = checkAnimConfig(cfg);
+      if (err) throw new CommandError(err);
+      const id = this.ws.active.id;
+      const old = this.entries.get(id);
+      const anim = old && old.curveId === c2.id ? old.anim : new Animator(cfg);
+      anim.configure(cfg);
+      anim.play();
+      this.entries.set(id, { anim, curveId: c2.id });
+      this.apply(id, { anim, curveId: c2.id });
+      this.ensureTicker();
+      this.emit();
+      return `${c2.name}: ${f} runs from ${from} to ${to} in ${seconds} s (${mode})`;
+    }
+    play() {
+      const { e, c: c2 } = this.need();
+      e.anim.play();
+      this.ensureTicker();
+      this.emit();
+      return `${c2.name}: ${e.anim.config.factor} plays`;
+    }
+    pause() {
+      const { e, c: c2 } = this.need();
+      e.anim.pause();
+      this.emit();
+      return `${c2.name}: paused at ${e.anim.value.toFixed(3)}`;
+    }
+    stop() {
+      const { e, c: c2 } = this.need();
+      e.anim.stop();
+      this.apply(this.ws.active.id, e);
+      this.emit();
+      return `${c2.name}: back at ${e.anim.value}`;
+    }
+    step(n) {
+      const { e, c: c2 } = this.need();
+      e.anim.step(n);
+      this.apply(this.ws.active.id, e);
+      this.emit();
+      return `${c2.name}: ${e.anim.config.factor} = ${e.anim.value.toFixed(3)}`;
+    }
+    status() {
+      const e = this.entry();
+      const c2 = e && this.curveOf(this.ws.active.id, e);
+      if (!e || !c2) return "nothing is animated in this window";
+      const k = e.anim.config;
+      return `${c2.name}: ${k.factor} from ${k.from} to ${k.to} in ${k.seconds} s (${k.mode}), now ${e.anim.value.toFixed(3)}, ${e.anim.playing ? "playing" : e.anim.finished ? "finished" : "paused"}`;
+    }
+    ensureTicker() {
+      if (this.raf) return;
+      this.last = performance.now();
+      this.raf = requestAnimationFrame((t) => this.tick(t));
+    }
+    tick(now) {
+      this.raf = 0;
+      const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1e3));
+      this.last = now;
+      let any = false;
+      for (const [windowId, e] of [...this.entries]) {
+        if (!e.anim.playing) continue;
+        if (!this.curveOf(windowId, e)) continue;
+        e.anim.tick(dt);
+        this.apply(windowId, e);
+        if (e.anim.playing) any = true;
+      }
+      this.emit();
+      if (any) this.raf = requestAnimationFrame((t) => this.tick(t));
+    }
+  };
+  function setupAnimationPanel(panel, anim, manager2) {
+    const factor2 = h("select", { title: "Factor of the current curve" });
+    const num2 = (v, title) => h("input", { type: "number", step: "any", class: "num", value: String(v), title });
+    const from = num2(-5, "Start value");
+    const to = num2(5, "End value");
+    const seconds = num2(4, "Seconds for one pass from start to end");
+    const mode = h("select", { title: "loop: again from the start; pingpong: back and forth; once: stops at the end" }, ...ANIM_MODES.map((m) => h("option", { value: m }, m)));
+    const status = h("div", { class: "status" });
+    const say = (text, bad = false) => {
+      status.textContent = text;
+      status.className = bad ? "status bad" : "status";
+    };
+    const attempt = (fn) => {
+      try {
+        say(fn());
+      } catch (e) {
+        say(e.message, true);
+      }
+    };
+    const same = () => {
+      const e = anim.entry();
+      if (!e) return false;
+      const k = e.anim.config;
+      return k.factor === factor2.value && k.from === Number(from.value) && k.to === Number(to.value) && k.seconds === Number(seconds.value) && k.mode === mode.value && e.curveId === manager2.currentCurve?.id;
+    };
+    const play = h("button", { class: "primary", title: "Play, or resume after a pause" }, "Play");
+    play.addEventListener("click", () => attempt(() => same() ? anim.control.play() : anim.control.start(factor2.value, Number(from.value), Number(to.value), Number(seconds.value), mode.value)));
+    const pause = h("button", { title: "Pause at the current value" }, "Pause");
+    pause.addEventListener("click", () => attempt(() => anim.control.pause()));
+    const stop = h("button", { title: "Stop and go back to the start value" }, "Stop");
+    stop.addEventListener("click", () => attempt(() => anim.control.stop()));
+    const back = h("button", { title: "One step back (a twentieth of a pass)" }, "\u25C0 Step");
+    back.addEventListener("click", () => attempt(() => anim.control.step(-1)));
+    const fwd = h("button", { title: "One step forward (a twentieth of a pass)" }, "Step \u25B6");
+    fwd.addEventListener("click", () => attempt(() => anim.control.step(1)));
+    function refresh() {
+      const c2 = manager2.currentCurve;
+      const e = anim.entry();
+      clear(factor2);
+      if (!c2) {
+        factor2.appendChild(h("option", { value: "" }, "(no curve)"));
+        play.disabled = true;
+        say("Add a curve first.");
+        return;
+      }
+      play.disabled = false;
+      for (const p of factorsOf(c2.definition)) factor2.appendChild(h("option", { value: p.name }, p.name));
+      if (e && e.curveId === c2.id) {
+        const k = e.anim.config;
+        factor2.value = k.factor;
+        from.value = String(k.from);
+        to.value = String(k.to);
+        seconds.value = String(k.seconds);
+        mode.value = k.mode;
+        say(anim.control.status());
+      } else {
+        const p = factorsOf(c2.definition)[0];
+        if (p && !factor2.value) factor2.value = p.name;
+        const pd = factorsOf(c2.definition).find((x) => x.name === factor2.value);
+        if (pd) {
+          from.value = String(Math.max(pd.min ?? -5, -5));
+          to.value = String(Math.min(pd.max ?? 5, 5));
+        }
+        say(`Animates a factor of ${c2.name}.`);
+      }
+    }
+    factor2.addEventListener("change", () => {
+      const c2 = manager2.currentCurve;
+      const pd = c2 && factorsOf(c2.definition).find((x) => x.name === factor2.value);
+      if (pd) {
+        from.value = String(Math.max(pd.min ?? -5, -5));
+        to.value = String(Math.min(pd.max ?? 5, 5));
+      }
+    });
+    const field = (label, el) => h("div", { class: "field" }, h("label", {}, label), el);
+    panel.body.append(
+      field("Factor", factor2),
+      field("From", from),
+      field("To", to),
+      field("Seconds", seconds),
+      field("Mode", mode),
+      h("div", { class: "buttons" }, play, pause, stop),
+      h("div", { class: "buttons" }, back, fwd),
+      status
+    );
+    manager2.addListener({ currentCurveChanged: refresh, curveRemoved: refresh });
+    anim.onChange(() => {
+      if (panel.isOpen && anim.entry()) say(anim.control.status());
+    });
+    panel.onShow = refresh;
+    refresh();
   }
 
   // src/ui/factor.ts
@@ -2865,6 +3211,7 @@ ${" ".repeat(pos)}^`)
         combo,
         h("button", { onclick: show("curve"), title: "Properties of the current curve" }, "\u2026"),
         h("button", { onclick: show("manager"), title: "Properties of the active window: line size, grid, scale" }, "Props"),
+        h("button", { onclick: show("animation"), title: "Animate a factor of the current curve" }, "Animate"),
         h("button", { onclick: show("editor"), title: "Edit the curve set as form or JSON" }, "Editor"),
         sampleSel,
         h("label", { for: "sampleNew", class: "inl", title: "Open samples in a new window" }, inNew, "new window"),
@@ -3289,6 +3636,7 @@ ${" ".repeat(pos)}^`)
         h("li", {}, "Add: new curve with live preview; choose Own formula\u2026 to type y = f(x), letters other than x and e become factors"),
         h("li", {}, "\u2026: name, colour, line size, factors and x areas of the current curve"),
         h("li", {}, "Props: line size of all curves, grid, scale"),
+        h("li", {}, "Animate: let a factor of the current curve run from a start to an end value (loop, ping-pong or once); Step moves a twentieth of a pass"),
         h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),
         h("li", {}, "Open / Save: curve sets as JSON files; Samples: ready-made sets"),
         h("li", {}, "Drag a panel by its title bar; positions are remembered")
@@ -3385,7 +3733,7 @@ ${" ".repeat(pos)}^`)
       this.el.addEventListener("pointerdown", () => host2.bringToFront(this));
       if (spec.dock) {
         const side = spec.dock;
-        new ResizeObserver(() => host2.setInset(side, this.opened ? this.el.offsetHeight : 0)).observe(this.el);
+        observeResize(this.el, () => host2.setInset(side, this.opened ? this.el.offsetHeight : 0));
       }
       let drag = null;
       title.addEventListener("pointerdown", (e) => {
@@ -3481,7 +3829,7 @@ ${" ".repeat(pos)}^`)
     quiet = false;
     constructor(container) {
       this.container = container;
-      new ResizeObserver(() => this.clampAll()).observe(container);
+      observeResize(container, () => this.clampAll());
     }
     add(spec) {
       const p = new Panel(spec, this);
@@ -3903,7 +4251,7 @@ ${" ".repeat(pos)}^`)
     };
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
     window.addEventListener("themechange", retheme);
-    new ResizeObserver(() => applySize()).observe(stageEl);
+    observeResize(stageEl, () => applySize());
     applySize();
     return {
       invalidate: () => invalidate(),
@@ -3983,9 +4331,9 @@ ${" ".repeat(pos)}^`)
       };
       title.addEventListener("pointerup", end);
       title.addEventListener("pointercancel", end);
-      new ResizeObserver(() => {
+      observeResize(this.el, () => {
         if (this.ready) hooks.onBounds();
-      }).observe(this.el);
+      });
       requestAnimationFrame(() => this.ready = true);
     }
     bounds() {
@@ -4102,7 +4450,7 @@ ${" ".repeat(pos)}^`)
       });
       this.map.get(ws2.active.id)?.setActive(true);
       let last = { w: container.clientWidth, h: container.clientHeight };
-      new ResizeObserver(() => {
+      observeResize(container, () => {
         const now = { w: container.clientWidth, h: container.clientHeight };
         for (const gw of this.map.values()) {
           const b = gw.bounds();
@@ -4112,7 +4460,7 @@ ${" ".repeat(pos)}^`)
           gw.keepVisible();
         }
         last = now;
-      }).observe(container);
+      });
     }
     defaultBounds(index) {
       const cw = this.container.clientWidth || 1e3;
@@ -4236,6 +4584,7 @@ ${" ".repeat(pos)}^`)
   host.add({ id: "manager", title: "Properties", width: 280, anchor: "right", x: 12, y: 380 });
   host.add({ id: "editor", title: "Editor", width: 560, anchor: "left", x: 330, y: 170 });
   host.add({ id: "console", title: "Console", width: 0, anchor: "left", x: 0, y: 0, dock: "bottom", height: 260 });
+  host.add({ id: "animation", title: "Animation", width: 300, anchor: "left", x: 12, y: 330 });
   host.add({ id: "help", title: "Help", width: 340, anchor: "left", x: 12, y: 170 });
   var app = new AppState();
   setupAddPanel(host.get("add"), manager, stage);
@@ -4244,7 +4593,9 @@ ${" ".repeat(pos)}^`)
   var editor = setupEditor(host.get("editor"), manager, () => safeFileName(ws.active.name, "Curves"));
   var files = createFileActions(windows, manager, editor);
   var cons = setupConsole(host.get("console"));
-  var env = createEnv(windows, host, app, cons, files);
+  var animUi = new AnimationUi(ws);
+  setupAnimationPanel(host.get("animation"), animUi, manager);
+  var env = createEnv(windows, host, app, cons, files, animUi.control);
   cons.setEnv(env);
   var resetAll = () => void cons.exec("reset.all");
   setupManagerPanel(host.get("manager"), manager, stage, app, resetAll);
@@ -4284,7 +4635,7 @@ ${" ".repeat(pos)}^`)
     document.documentElement.dataset.ready = "1";
     void setupDesktop(cons, app);
   });
-  window.__curves = { manager, stage, host, editor, store, ws, windows, active, app, cons, env };
+  window.__curves = { manager, stage, host, editor, store, ws, windows, active, app, cons, env, animUi };
 })();
 
 </script>

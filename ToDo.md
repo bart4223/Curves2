@@ -89,15 +89,18 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 
 ## Phase 6 – Extras  (in four parts, each delivered and tested on its own)
 
-### 6a – More families and own formula  (done, waiting for test)
+### 6a – More families and own formula  (done, tested)
 
 - [x] More families: sine, cosine, exponential, logarithm, 1/x (with pole), absolute value; no line across a pole
 - [x] Own formula: safe expression parser (no `eval`), live check with error position, letters other than x and e become factors with sliders
 - [x] Own formulas in files (`formula:<expression>`), console (`curve.add "formula:a*sin(b*x)"`), three new samples
 
-### 6b – Animation  (open)
+### 6b – Animation  (done, waiting for test)
 
-- [ ] Choose a factor, range, speed, play / pause / step, loop, ping-pong, shared ticker, core gets a timestamp
+- [x] Core: `Animator` (factor, range, seconds, loop / ping-pong / once, step), checks, tests
+- [x] One animation per graph window, shared ticker that runs only while something plays, time jumps capped
+- [x] Animation panel (factor, from, to, seconds, mode, Play / Pause / Stop / Step), Animate button in Control
+- [x] Console: `anim.start`, `anim.play`, `anim.pause`, `anim.stop`, `anim.step`, `anim.status`; View menu entry
 
 ### 6c – Analysis  (open)
 

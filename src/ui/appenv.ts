@@ -1,5 +1,5 @@
 // The bridge between the command table and the app.
-import type { CommandEnv } from "../core/index.ts";
+import type { AnimControl, CommandEnv } from "../core/index.ts";
 import { startWorkspace } from "../core/index.ts";
 import { isDark } from "./theme.ts";
 import type { AppState } from "./appstate.ts";
@@ -9,8 +9,9 @@ import { saveText } from "./fileio.ts";
 import type { PanelHost } from "./panels.ts";
 import type { WindowsUi } from "./windows.ts";
 
-export function createEnv(windows: WindowsUi, host: PanelHost, app: AppState, console: Console, files: FileActions): CommandEnv {
+export function createEnv(windows: WindowsUi, host: PanelHost, app: AppState, console: Console, files: FileActions, anim: AnimControl): CommandEnv {
   return {
+    anim,
     workspace: windows.ws,
     getGrid: (w) => windows.of(w).stage.getGrid(),
     setGrid: (w, g) => windows.of(w).stage.setGrid(g.show, g.alt),

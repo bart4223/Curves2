@@ -8,6 +8,8 @@ import { dataToAreas, parseAreasText } from "./files.ts";
 import type { CurveManager } from "./manager.ts";
 import { isValidColor, palette } from "./palette.ts";
 import { SCALE_PRESETS } from "./view.ts";
+import type { AnimMode } from "./animation.ts";
+import { ANIM_MODES } from "./animation.ts";
 import type { WindowEntry, Workspace } from "./workspace.ts";
 import type { GridData } from "./workspacefile.ts";
 import { samples } from "./samples.ts";
@@ -16,7 +18,18 @@ import type { ThemeMode } from "./settings.ts";
 export class CommandError extends Error {}
 
 /** What the commands need from the app beyond the workspace. The UI implements it. */
+/** What the animation commands need from the app. Each call works on the active window's current curve. */
+export interface AnimControl {
+  start(factor: string, from: number, to: number, seconds: number, mode: AnimMode): string;
+  play(): string;
+  pause(): string;
+  stop(): string;
+  step(n: number): string;
+  status(): string;
+}
+
 export interface CommandEnv {
+  anim: AnimControl;
   workspace: Workspace;
   getGrid(w: WindowEntry): GridData;
   setGrid(w: WindowEntry, g: GridData): void;
@@ -39,7 +52,7 @@ export interface CommandEnv {
   random(): number;
 }
 
-export type CmdParamKind = "text" | "number" | "family" | "curve" | "window" | "color" | "factor" | "onoff" | "theme" | "panel" | "command" | "sample" | "new" | "rest";
+export type CmdParamKind = "text" | "number" | "family" | "curve" | "window" | "color" | "factor" | "onoff" | "theme" | "animmode" | "panel" | "command" | "sample" | "new" | "rest";
 
 export interface CmdParam {
   name: string;
@@ -192,6 +205,7 @@ const P = {
   windowOpt: { name: "window", kind: "window", optional: true, description: "window name or id, default: the active window" } as CmdParam,
   window: { name: "window", kind: "window", description: "window name or id" } as CmdParam,
   theme: { name: "mode", kind: "theme", optional: true, description: "dark (on), light (off), auto (follow the system) or toggle (default)" } as CmdParam,
+  animmode: { name: "mode", kind: "animmode", optional: true, description: "loop (default), pingpong or once" } as CmdParam,
   onoff: { name: "state", kind: "onoff", optional: true, description: "on, off or toggle (default)" } as CmdParam,
 };
 
@@ -511,6 +525,31 @@ export const commands: Command[] = [
     run: (env, a) => panelCommand(env, a[0], "hide"),
   },
   {
+    name: "anim.start",
+    params: [
+      { name: "factor", kind: "factor", description: "the factor of the current curve to animate" },
+      { name: "from", kind: "number", description: "start value" },
+      { name: "to", kind: "number", description: "end value" },
+      { name: "seconds", kind: "number", optional: true, description: "seconds for one pass, default 4" },
+      P.animmode,
+    ],
+    description: "Animate a factor of the current curve and start playing.",
+    run: (env, a) => {
+      const mode = (a[4] ?? "loop").toLowerCase() as AnimMode;
+      return env.anim.start(a[0], num(a[1], "from"), num(a[2], "to"), a[3] === undefined ? 4 : num(a[3], "seconds"), mode);
+    },
+  },
+  { name: "anim.play", params: [], description: "Play or resume the animation of the active window.", run: (env) => env.anim.play() },
+  { name: "anim.pause", params: [], description: "Pause the animation of the active window.", run: (env) => env.anim.pause() },
+  { name: "anim.stop", params: [], description: "Stop the animation and go back to the start value.", run: (env) => env.anim.stop() },
+  {
+    name: "anim.step",
+    params: [{ name: "steps", kind: "number", optional: true, description: "number of steps (a twentieth of a pass each), negative goes back, default 1" }],
+    description: "Pause and move the animation by steps.",
+    run: (env, a) => env.anim.step(a[0] === undefined ? 1 : num(a[0], "steps")),
+  },
+  { name: "anim.status", params: [], description: "Show what is animated in the active window.", run: (env) => env.anim.status() },
+  {
     name: "app.dark",
     params: [P.theme],
     description: "Dark mode: dark, light, auto (follow the system) or toggle (remembered).",
@@ -632,6 +671,7 @@ export function parseLine(line: string): ParsedLine | null {
     else if (p.kind === "color" && !isValidColor(v.startsWith("#") ? v : v.toLowerCase())) throw new CommandError(`"${v}" is not a colour, use ${palette.map((c) => c.name).join(", ")} or #rrggbb`);
     else if (p.kind === "onoff") onoff(v, false);
     else if (p.kind === "theme") themeMode(v, false);
+    else if (p.kind === "animmode" && !ANIM_MODES.includes(v.toLowerCase() as AnimMode)) throw new CommandError(`"${v}" is not ${ANIM_MODES.join(", ")}`);
     else if (p.kind === "factor" && !/^[a-z]$/i.test(v)) throw new CommandError(`"${v}" is not a factor name`);
     else if (p.kind === "command" && !findCommand(v)) throw new CommandError(`unknown command "${v}"`);
   });
@@ -709,6 +749,8 @@ function optionsFor(env: CommandEnv, p: CmdParam, before: string[]): string[] {
       return ["on", "off", "toggle"];
     case "theme":
       return ["dark", "light", "auto", "toggle"];
+    case "animmode":
+      return [...ANIM_MODES];
     case "panel":
       return env.panelNames();
     case "command":
@@ -794,6 +836,7 @@ export function menuEntries(): MenuEntry[] {
     { group: "View", label: "Editor", line: "panel.toggle editor", accel: "4" },
     { group: "View", label: "Console", line: "panel.toggle console", accel: "5" },
     { group: "View", label: "Help", line: "panel.toggle help", accel: "6" },
+    { group: "View", label: "Animation", line: "panel.toggle animation" },
     { group: "View", label: "Toggle Dark Mode", line: "app.dark toggle" },
     { group: "View", label: "Modern Look", line: "app.modern", check: "modern" },
     { group: "View", label: "Restore on Start", line: "app.restore", check: "restore" },

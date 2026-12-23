@@ -12,4 +12,5 @@ export * from "./samples.ts";
 export * from "./settings.ts";
 export * from "./workspace.ts";
 export * from "./workspacefile.ts";
+export * from "./animation.ts";
 export * from "./commands.ts";

@@ -1,5 +1,6 @@
 // All graph windows of the workspace: builds their boxes, keeps them in step with the workspace,
 // and converts the whole state to and from workspace data.
+import { observeResize } from "./dom.ts";
 import type { WindowEntry, WorkspaceData } from "../core/index.ts";
 import { applyCurveSet, curveSetFromManager, Workspace, WORKSPACE_FORMAT, WORKSPACE_VERSION } from "../core/index.ts";
 import type { CurveSetData } from "../core/index.ts";
@@ -43,7 +44,7 @@ export class WindowsUi {
     });
     this.map.get(ws.active.id)?.setActive(true);
     let last = { w: container.clientWidth, h: container.clientHeight };
-    new ResizeObserver(() => {
+    observeResize(container, () => {
       const now = { w: container.clientWidth, h: container.clientHeight };
       for (const gw of this.map.values()) {
         const b = gw.bounds();
@@ -54,7 +55,7 @@ export class WindowsUi {
         gw.keepVisible();
       }
       last = now;
-    }).observe(container);
+    });
   }
 
   private defaultBounds(index: number): Bounds {

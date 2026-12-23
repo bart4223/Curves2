@@ -3,14 +3,24 @@ import assert from "node:assert/strict";
 import { menuEntries, startWorkspace, checkWorkspaceValue, Workspace, applyTab, commands, complete, findCommand, helpText, parseLine, runLine, runScript, scan, suggestion, usage } from "../src/core/index.ts";
 import type { CommandEnv, GridData } from "../src/core/index.ts";
 
-function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]; app: Record<string, boolean>; seq: number[]; theme: { mode: "auto" | "light" | "dark"; system: boolean } } {
+function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]; app: Record<string, boolean>; seq: number[]; animLog: string[]; theme: { mode: "auto" | "light" | "dark"; system: boolean } } {
   const ws = new Workspace();
   const grids = new Map<string, GridData>();
   const calls: string[] = [];
   const app: Record<string, boolean> = { modern: false, restore: false };
   const seq = [0.5];
+  const animLog: string[] = [];
   const theme = { mode: "auto" as "auto" | "light" | "dark", system: false };
   return {
+    animLog,
+    anim: {
+      start: (f, a, b, sec, m) => (animLog.push(`start ${f} ${a} ${b} ${sec} ${m}`), "started"),
+      play: () => (animLog.push("play"), "playing"),
+      pause: () => (animLog.push("pause"), "paused"),
+      stop: () => (animLog.push("stop"), "stopped"),
+      step: (n) => (animLog.push(`step ${n}`), "stepped"),
+      status: () => "idle",
+    },
     theme,
     workspace: ws,
     grids,
@@ -268,4 +278,20 @@ test("curve.add takes an own formula in quotes", async () => {
   assert.equal(env.workspace.active.manager.all[0].definition.id, "formula:a*sin(b*x)");
   await assert.rejects(runLine(env, 'curve.add "formula:2+"'), /own formula is wrong/);
   await runLine(env, "curve.param Wave b 3");
+});
+
+test("anim commands pass numbers and modes on, and check them", async () => {
+  const env = makeEnv();
+  await runLine(env, "anim.start a -2 2");
+  await runLine(env, "anim.start b 0 5 2.5 pingpong");
+  await runLine(env, "anim.step");
+  await runLine(env, "anim.step -3");
+  await runLine(env, "anim.play");
+  await runLine(env, "anim.pause");
+  await runLine(env, "anim.stop");
+  assert.deepEqual(env.animLog, ["start a -2 2 4 loop", "start b 0 5 2.5 pingpong", "step 1", "step -3", "play", "pause", "stop"]);
+  await assert.rejects(runLine(env, "anim.start a -2 2 4 sideways"), /not loop, pingpong, once/);
+  await assert.rejects(runLine(env, "anim.start a x 2"), /number/);
+  assert.deepEqual(complete(env, "anim.start a 0 1 2 ").candidates, ["loop", "pingpong", "once"]);
+  assert.ok(commands.some((c) => c.name === "anim.start"));
 });

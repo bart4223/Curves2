@@ -64,6 +64,8 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .panel button { cursor: pointer; }
 .panel button:hover:not(:disabled) { background: var(--btn-hover); }
 .panel button:disabled { opacity: .45; cursor: default; }
+.panel button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
+.field > input[type=number] { flex: 1 1 auto; min-width: 0; }
 .panel button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .panel button.primary:disabled { background: var(--btn); color: var(--ink); border-color: var(--line); }
 .panel input.invalid { border-color: var(--bad); outline: 1px solid var(--bad); }

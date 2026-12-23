@@ -1,6 +1,6 @@
 // One graph window: a movable, resizable box with its own three canvas layers and stage.
 import type { WindowEntry } from "../core/index.ts";
-import { clear, h } from "./dom.ts";
+import { clear, h, observeResize } from "./dom.ts";
 import type { Stage } from "./stage.ts";
 import { createStage } from "./stage.ts";
 
@@ -85,9 +85,9 @@ export class GraphWindow {
     title.addEventListener("pointercancel", end);
 
     // native resize handle: tell the app when the size changed (not for the first layout)
-    new ResizeObserver(() => {
+    observeResize(this.el, () => {
       if (this.ready) hooks.onBounds();
-    }).observe(this.el);
+    });
     requestAnimationFrame(() => (this.ready = true));
   }
 
