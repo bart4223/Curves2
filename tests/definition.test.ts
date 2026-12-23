@@ -19,7 +19,7 @@ test("third degree: y = a*x^3 + b*x^2 + c*x + d", () => {
 });
 
 test("registry and defaults", () => {
-  assert.deepEqual(definitions.map((d) => d.id), ["poly1", "poly2", "poly3"]);
+  assert.deepEqual(definitions.map((d) => d.id), ["poly1", "poly2", "poly3", "sin", "cos", "exp", "ln", "inv", "abs"]);
   assert.equal(getDefinition("poly2"), poly2);
   assert.equal(getDefinition("nope"), undefined);
   assert.deepEqual(defaultValues(poly3), { a: 1, b: 0, c: 0, d: 0 });

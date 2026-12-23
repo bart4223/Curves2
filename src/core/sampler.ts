@@ -22,6 +22,7 @@ export function sampleCurve(curve: Curve, view: View, opts: SampleOptions = {}):
   const areas = intersectAreas(curve.areas, view.xMin - margin, view.xMax + margin);
   const limit = limitPx / view.pxPerUnit;
   const segments: Segment[] = [];
+  const poles = curve.definition.poles === true;
   for (const area of areas) {
     const n = Math.max(1, Math.min(maxSamples, Math.ceil((area.max - area.min) * view.pxPerUnit * perPx)));
     const step = (area.max - area.min) / n;
@@ -30,6 +31,12 @@ export function sampleCurve(curve: Curve, view: View, opts: SampleOptions = {}):
       const x = i === n ? area.max : area.min + i * step;
       const y = curve.valueAt(x);
       if (Number.isFinite(y) && Math.abs(y - view.cy) <= limit) {
+        // a jump through a pole (1/x, tan): end the run so no line is drawn across it
+        const prev = run[run.length - 1];
+        if (poles && prev && Math.abs(y - prev.y) > 1.5 * (view.yMax - view.yMin)) {
+          segments.push(run);
+          run = [];
+        }
         run.push({ x, y });
       } else if (run.length) {
         segments.push(run);

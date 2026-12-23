@@ -200,7 +200,7 @@ test("completion: command names, parameters, quoting, Tab and grey suggestion", 
   assert.equal(applyTab("curve.ad", c), "curve.add ");
 
   c = complete(env, "curve.add ");
-  assert.deepEqual(c.candidates, ["poly1", "poly2", "poly3"]);
+  assert.deepEqual(c.candidates, ["poly1", "poly2", "poly3", "sin", "cos", "exp", "ln", "inv", "abs"]);
   c = complete(env, "curve.add poly");
   assert.equal(applyTab("curve.add poly", c), null, "nothing more in common");
 
@@ -260,4 +260,12 @@ test("window.arrange tiles the windows", async () => {
   const env = makeEnv();
   assert.match(await runLine(env, "window.arrange"), /arranged/);
   assert.deepEqual(env.calls.slice(-1), ["arrange"]);
+});
+
+test("curve.add takes an own formula in quotes", async () => {
+  const env = makeEnv();
+  assert.match(await runLine(env, 'curve.add "formula:a*sin(b*x)" Wave'), /Wave/);
+  assert.equal(env.workspace.active.manager.all[0].definition.id, "formula:a*sin(b*x)");
+  await assert.rejects(runLine(env, 'curve.add "formula:2+"'), /own formula is wrong/);
+  await runLine(env, "curve.param Wave b 3");
 });

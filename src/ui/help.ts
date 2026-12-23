@@ -16,7 +16,7 @@ export function setupHelpPanel(panel: Panel): void {
     ),
     h("h4", {}, "Panels"),
     h("ul", {},
-      h("li", {}, "Add: new curve with live preview"),
+      h("li", {}, "Add: new curve with live preview; choose Own formula… to type y = f(x), letters other than x and e become factors"),
       h("li", {}, "…: name, colour, line size, factors and x areas of the current curve"),
       h("li", {}, "Props: line size of all curves, grid, scale"),
       h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),

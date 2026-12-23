@@ -1,5 +1,6 @@
 export * from "./params.ts";
 export * from "./definition.ts";
+export * from "./formula.ts";
 export * from "./palette.ts";
 export * from "./curve.ts";
 export * from "./view.ts";
@@ -11,3 +12,4 @@ export * from "./samples.ts";
 export * from "./settings.ts";
 export * from "./workspace.ts";
 export * from "./workspacefile.ts";
+export * from "./commands.ts";

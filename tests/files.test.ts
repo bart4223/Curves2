@@ -148,7 +148,7 @@ test("setCurveAreas and setView validate", () => {
 });
 
 test("every sample is valid, has unique names and survives a round trip", () => {
-  assert.equal(samples.length, 6);
+  assert.equal(samples.length, 9);
   const ids = new Set<string>();
   for (const s of samples) {
     assert.ok(!ids.has(s.id));

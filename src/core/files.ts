@@ -1,6 +1,6 @@
 // Curve sets as JSON: serialize, check (with errors and notes), apply to a manager.
 // The old project had an empty CurveComposition ("ToDo load from curve composition"); this is that file.
-import { defaultValues, definitions, factorsOf, getDefinition } from "./definition.ts";
+import { defaultValues, definitions, factorsOf, getDefinition, resolveDefinition } from "./definition.ts";
 import type { CurveDefinition } from "./definition.ts";
 import type { CurveManager } from "./manager.ts";
 import { isValidColor, nextColor, palette } from "./palette.ts";
@@ -155,7 +155,7 @@ export const FIELD_HINTS: Record<string, string> = {
   "view.cy": "y of the view centre in units.",
   "view.pxPerUnit": `Zoom in pixels per unit, ${MIN_PX_PER_UNIT} to ${MAX_PX_PER_UNIT}. The old Scale is 1 divided by this (Scale 0.1 = 10).`,
   current: "Name of the current curve (optional).",
-  definition: `Curve family: ${definitions.map((d) => d.id).join(", ")}.`,
+  definition: `Curve family: ${definitions.map((d) => d.id).join(", ")}, or an own formula like formula:a*sin(b*x)+c.`,
   name: "Name of the curve, must not be empty. Names may repeat, but unique names are easier to use in the console.",
   color: `A palette name (${palette.map((p) => p.name).join(", ")}) or #rrggbb.`,
   lineSize: `Line width in pixels, whole number ${MIN_LINE_SIZE} to ${MAX_LINE_SIZE}.`,
@@ -222,7 +222,10 @@ export function checkCurveSet(text: string): CheckResult {
       const before = errors.length;
 
       const def = typeof item.definition === "string" ? getDefinition(item.definition) : undefined;
-      if (!def) err(`${at}.definition`, `unknown curve family ${JSON.stringify(item.definition)}; use ${definitions.map((d) => d.id).join(", ")}`);
+      if (!def) {
+        const why = typeof item.definition === "string" ? resolveDefinition(item.definition).error : undefined;
+        err(`${at}.definition`, why ? `the own formula is wrong: ${why}` : `unknown curve family ${JSON.stringify(item.definition)}; use ${definitions.map((d) => d.id).join(", ")} or formula:<expression>`);
+      }
 
       let name = `Curve${i + 1}`;
       if (item.name === undefined) note(`${at}.name`, `missing, will be called ${name}`);

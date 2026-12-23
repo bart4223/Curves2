@@ -91,6 +91,37 @@ export const samples: Sample[] = [
       c("poly1", "Slope", "green", { a: 0.5, b: 10 }),
     ], "Wide parabola", 1),
   },
+  {
+    id: "waves",
+    name: "07 Waves",
+    description: "Sine and cosine: amplitude a, frequency b, shift c, offset d.",
+    set: set([
+      c("sin", "Sine", "blue", { a: 2, b: 1, c: 0, d: 0 }),
+      c("cos", "Cosine", "red", { a: 1, b: 2, c: 0, d: 0 }),
+      c("sin", "Slow and shifted", "green", { a: 3, b: 0.5, c: 1, d: -1 }),
+    ], "Sine", 30),
+  },
+  {
+    id: "growth",
+    name: "08 Growth and poles",
+    description: "Exponential, logarithm, reciprocal (with a pole at x=-b) and absolute value.",
+    set: set([
+      c("exp", "Growth", "orange", { a: 0.5, b: 0.5, c: 0 }),
+      c("ln", "Logarithm", "purple", { a: 2, b: 0, c: 0 }),
+      c("inv", "Reciprocal", "teal", { a: 2, b: -1, c: 0 }),
+      c("abs", "Absolute", "gray", { a: 1, b: 0, c: -3 }),
+    ], "Growth"),
+  },
+  {
+    id: "formulas",
+    name: "09 Own formulas",
+    description: "Curves made from a typed formula. Letters other than x and e become factors with sliders.",
+    set: set([
+      c("formula:a*sin(b*x)/x", "Sinc like", "blue", { a: 4, b: 2 }),
+      c("formula:a*exp(-x^2/b)", "Bell", "red", { a: 3, b: 4 }),
+      c("formula:tan(x)", "Tangent", "green", {}),
+    ], "Bell"),
+  },
 ];
 
 export function getSample(id: string): Sample | undefined {

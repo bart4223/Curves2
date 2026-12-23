@@ -73,7 +73,7 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Saved layout: all windows with positions, sizes, views, grid options and curve sets (`db` + `user`, `localStorage` fallback), active window; window options (line size, scale, grid) are per window
 - [x] Tests: 84 (workspace, workspace file, settings); `tools/check_phase4.py` with two and three windows (independent zoom and curves, activation, editor follows, grid per window, rename, duplicate name refused, move, sample in new window, close, Save all, saved and restored layout, last window stays)
 
-## Phase 5 – Console and app  (done, waiting for test)
+## Phase 5 – Console and app  (done, tested)
 
 - [x] One command table as the single source: console, buttons, Mac menu, help, shortcuts, tab completion, grey suggestion
 - [x] Commands also address windows: `window.add`, `window.remove`, `window.select`; the other commands act on the active window
@@ -87,13 +87,26 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Mac app: menu, Dock icon, no Cmd+Q, shortcuts only Cmd+1–9
 - [x] Log in the console, save log as `.txt`
 
-## Phase 6 – Extras  (open, order to be agreed)
+## Phase 6 – Extras  (in four parts, each delivered and tested on its own)
 
-- [ ] Animation: choose a factor, range, speed, play / pause / step, loop, ping-pong, shared ticker, core gets a timestamp
-- [ ] More families: sine, cosine, exponential, logarithm, 1/x (with gap), absolute value
-- [ ] Own formula: safe expression parser (no `eval`), live check with error position
-- [ ] Analysis: roots, extrema, derivative, tangent at the mouse position
-- [ ] Step back / forward for factor changes, compare two curves (difference, intersections)
+### 6a – More families and own formula  (done, waiting for test)
+
+- [x] More families: sine, cosine, exponential, logarithm, 1/x (with pole), absolute value; no line across a pole
+- [x] Own formula: safe expression parser (no `eval`), live check with error position, letters other than x and e become factors with sliders
+- [x] Own formulas in files (`formula:<expression>`), console (`curve.add "formula:a*sin(b*x)"`), three new samples
+
+### 6b – Animation  (open)
+
+- [ ] Choose a factor, range, speed, play / pause / step, loop, ping-pong, shared ticker, core gets a timestamp
+
+### 6c – Analysis  (open)
+
+- [ ] Roots, extrema, derivative, tangent at the mouse position
+
+### 6d – History and compare  (open)
+
+- [ ] Step back / forward for factor changes
+- [ ] Compare two curves (difference, intersections)
 
 ## Phase 7 – Wiki  (open)
 

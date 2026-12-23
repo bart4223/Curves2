@@ -2,7 +2,8 @@
 // A line is `Object.Method params`, `//` starts a comment.
 import type { Curve } from "./curve.ts";
 import type { CurveDefinition } from "./definition.ts";
-import { definitions, factorsOf, getDefinition } from "./definition.ts";
+import { definitions, factorsOf, getDefinition, resolveDefinition } from "./definition.ts";
+import { isFormulaId } from "./formula.ts";
 import { dataToAreas, parseAreasText } from "./files.ts";
 import type { CurveManager } from "./manager.ts";
 import { isValidColor, palette } from "./palette.ts";
@@ -141,9 +142,14 @@ function num(v: string, what: string): number {
 }
 
 export function findFamily(v: string): CurveDefinition {
+  if (isFormulaId(v)) {
+    const r = resolveDefinition(v);
+    if (!r.definition) throw new CommandError(`the own formula is wrong: ${r.error}`);
+    return r.definition;
+  }
   const s = v.toLowerCase();
   const d = definitions.find((x) => x.id.toLowerCase() === s || x.name.toLowerCase() === s);
-  if (!d) throw new CommandError(`unknown curve family "${v}", use ${definitions.map((x) => x.id).join(", ")}`);
+  if (!d) throw new CommandError(`unknown curve family "${v}", use ${definitions.map((x) => x.id).join(", ")} or "formula:<expression>"`);
   return d;
 }
 

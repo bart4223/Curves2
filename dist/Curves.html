@@ -122,6 +122,8 @@ body.modern .panel.dock-top .panel-title { border-radius: 0; }
 .panel.dock-bottom .panel-title { border-radius: 0; cursor: default; }
 body.modern .panel.dock-bottom { border-radius: 14px 14px 0 0; }
 body.modern .panel.dock-bottom .panel-title { border-radius: 13px 13px 0 0; }
+.caret { margin: 4px 0 0; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; color: var(--bad); user-select: text; }
+.panel input.expr { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* console */
 .panel[data-panel=console] .panel-body { flex: 1 1 auto; min-height: 0; gap: 6px; }
 .clog { flex: 1 1 auto !important; height: 190px; min-height: 60px; overflow: auto; background: var(--stage); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; user-select: text; }
@@ -181,6 +183,268 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     return out;
   }
 
+  // src/core/formula.ts
+  var FORMULA_PREFIX = "formula:";
+  var MAX_FORMULA_LENGTH = 200;
+  var MAX_DEPTH = 40;
+  var MAX_FACTORS = 8;
+  var FormulaError = class extends Error {
+    /** 0-based position in the text the user typed. */
+    pos;
+    constructor(message, pos) {
+      super(message);
+      this.pos = pos;
+    }
+  };
+  var FUNCTIONS = {
+    sin: { arity: 1, run: Math.sin },
+    cos: { arity: 1, run: Math.cos },
+    tan: { arity: 1, run: Math.tan },
+    asin: { arity: 1, run: Math.asin },
+    acos: { arity: 1, run: Math.acos },
+    atan: { arity: 1, run: Math.atan },
+    sinh: { arity: 1, run: Math.sinh },
+    cosh: { arity: 1, run: Math.cosh },
+    tanh: { arity: 1, run: Math.tanh },
+    exp: { arity: 1, run: Math.exp },
+    ln: { arity: 1, run: Math.log },
+    log: { arity: 1, run: Math.log10 },
+    sqrt: { arity: 1, run: Math.sqrt },
+    abs: { arity: 1, run: Math.abs },
+    floor: { arity: 1, run: Math.floor },
+    ceil: { arity: 1, run: Math.ceil },
+    sign: { arity: 1, run: Math.sign },
+    min: { arity: 2, run: Math.min },
+    max: { arity: 2, run: Math.max },
+    pow: { arity: 2, run: Math.pow },
+    atan2: { arity: 2, run: Math.atan2 }
+  };
+  var CONSTANTS = { pi: Math.PI, e: Math.E };
+  var NAMES = [...Object.keys(FUNCTIONS), ...Object.keys(CONSTANTS)].sort((a, b) => b.length - a.length);
+  function tokenize(src, offset) {
+    const out = [];
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      const pos = i + offset;
+      if (/\s/.test(ch)) {
+        i++;
+      } else if (/[0-9.]/.test(ch)) {
+        const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(src.slice(i));
+        if (!m) throw new FormulaError(`"${ch}" is not a number`, pos);
+        out.push({ kind: "num", text: m[0], pos, value: Number(m[0]) });
+        i += m[0].length;
+      } else if (/[a-zA-Z]/.test(ch)) {
+        const rest = src.slice(i).toLowerCase();
+        const name = NAMES.find((n) => rest.startsWith(n));
+        if (name) {
+          out.push({ kind: name in FUNCTIONS ? "fn" : "const", text: name, pos });
+          i += name.length;
+        } else {
+          out.push({ kind: "var", text: ch.toLowerCase(), pos });
+          i++;
+        }
+      } else if ("+-*/^".includes(ch)) {
+        out.push({ kind: "op", text: ch, pos });
+        i++;
+      } else if (ch === "(" || ch === ")" || ch === ",") {
+        out.push({ kind: ch, text: ch, pos });
+        i++;
+      } else {
+        throw new FormulaError(`unexpected character "${ch}"`, pos);
+      }
+    }
+    return out;
+  }
+  var Parser = class {
+    i = 0;
+    depth = 0;
+    vars = /* @__PURE__ */ new Set();
+    varTokens = [];
+    usesDivision = false;
+    t;
+    end;
+    constructor(tokens, endPos) {
+      this.t = tokens;
+      this.end = endPos;
+    }
+    peek() {
+      return this.t[this.i];
+    }
+    fail(msg, tok) {
+      throw new FormulaError(msg, tok ? tok.pos : this.end);
+    }
+    parse() {
+      if (this.t.length === 0) this.fail("the formula is empty");
+      const n = this.expr();
+      const rest = this.peek();
+      if (rest) this.fail(rest.kind === ")" ? "there is no ( for this )" : `unexpected "${rest.text}"`, rest);
+      return n;
+    }
+    enter() {
+      if (++this.depth > MAX_DEPTH) this.fail("the formula is nested too deeply", this.peek());
+    }
+    expr() {
+      this.enter();
+      let left = this.term();
+      for (; ; ) {
+        const p = this.peek();
+        if (p && p.kind === "op" && (p.text === "+" || p.text === "-")) {
+          this.i++;
+          const l = left;
+          const r = this.term();
+          left = p.text === "+" ? (v) => l(v) + r(v) : (v) => l(v) - r(v);
+        } else break;
+      }
+      this.depth--;
+      return left;
+    }
+    startsOperand(t) {
+      return !!t && (t.kind === "num" || t.kind === "var" || t.kind === "const" || t.kind === "fn" || t.kind === "(");
+    }
+    term() {
+      let left = this.unary();
+      for (; ; ) {
+        const p = this.peek();
+        if (p && p.kind === "op" && (p.text === "*" || p.text === "/")) {
+          this.i++;
+          const l = left;
+          const r = this.unary();
+          if (p.text === "/") {
+            this.usesDivision = true;
+            left = (v) => l(v) / r(v);
+          } else left = (v) => l(v) * r(v);
+        } else if (this.startsOperand(p)) {
+          const l = left;
+          const r = this.unary();
+          left = (v) => l(v) * r(v);
+        } else break;
+      }
+      return left;
+    }
+    unary() {
+      const p = this.peek();
+      if (p && p.kind === "op" && (p.text === "-" || p.text === "+")) {
+        this.i++;
+        this.enter();
+        const n = this.unary();
+        this.depth--;
+        return p.text === "-" ? (v) => -n(v) : n;
+      }
+      return this.power();
+    }
+    power() {
+      const base = this.atom();
+      const p = this.peek();
+      if (p && p.kind === "op" && p.text === "^") {
+        this.i++;
+        this.enter();
+        const exp = this.unary();
+        this.depth--;
+        return (v) => Math.pow(base(v), exp(v));
+      }
+      return base;
+    }
+    atom() {
+      const t = this.peek();
+      if (!t) return this.fail("the formula ends too early");
+      this.i++;
+      if (t.kind === "num") return () => t.value;
+      if (t.kind === "const") {
+        const c2 = CONSTANTS[t.text];
+        return () => c2;
+      }
+      if (t.kind === "var") {
+        if (t.text === "y") this.fail("y is the result; write the formula in x and letters like a, b, c", t);
+        this.vars.add(t.text);
+        this.varTokens.push(t);
+        const name = t.text;
+        return (v) => v[name];
+      }
+      if (t.kind === "(") {
+        this.enter();
+        const n = this.expr();
+        this.depth--;
+        const close = this.peek();
+        if (!close || close.kind !== ")") this.fail("( is not closed", t);
+        this.i++;
+        return n;
+      }
+      if (t.kind === "fn") {
+        const f = FUNCTIONS[t.text];
+        const open = this.peek();
+        if (!open || open.kind !== "(") this.fail(`${t.text} needs ( after it`, t);
+        this.i++;
+        const args = [];
+        this.enter();
+        args.push(this.expr());
+        while (this.peek()?.kind === ",") {
+          this.i++;
+          args.push(this.expr());
+        }
+        this.depth--;
+        const close = this.peek();
+        if (!close || close.kind !== ")") this.fail(`( of ${t.text} is not closed`, open);
+        this.i++;
+        if (args.length !== f.arity) this.fail(`${t.text} takes ${f.arity} value${f.arity > 1 ? "s" : ""}, not ${args.length}`, t);
+        if (t.text === "tan") this.usesDivision = true;
+        const run = f.run;
+        return args.length === 1 ? (v) => run(args[0](v)) : (v) => run(args[0](v), args[1](v));
+      }
+      return this.fail(`unexpected "${t.text}"`, t);
+    }
+  };
+  var cache = /* @__PURE__ */ new Map();
+  function normalizeFormula(text) {
+    return text.replace(/^\s*y\s*=\s*/i, "").trim();
+  }
+  function compileFormula(text) {
+    const hit = cache.get(text);
+    if (hit) return hit;
+    let result;
+    try {
+      result = { definition: build(text) };
+    } catch (e) {
+      result = { error: e instanceof FormulaError ? e : new FormulaError("the formula could not be read", 0) };
+    }
+    if (cache.size > 200) cache.clear();
+    cache.set(text, result);
+    return result;
+  }
+  function build(text) {
+    if (text.length > MAX_FORMULA_LENGTH) throw new FormulaError(`the formula is longer than ${MAX_FORMULA_LENGTH} characters`, MAX_FORMULA_LENGTH);
+    const m = /^\s*y\s*=\s*/i.exec(text);
+    const offset = m ? m[0].length : 0;
+    const body = text.slice(offset);
+    const tokens = tokenize(body, offset);
+    const parser = new Parser(tokens, text.length);
+    const node = parser.parse();
+    const names = [...parser.vars].filter((n) => n !== "x").sort();
+    if (names.length > MAX_FACTORS) throw new FormulaError(`at most ${MAX_FACTORS} factors are allowed, found ${names.join(", ")}`, parser.varTokens.find((t) => t.text === names[MAX_FACTORS])?.pos ?? 0);
+    let template = body;
+    const slots = tokens.filter((t) => t.kind === "var" && t.text !== "x").sort((p, q) => q.pos - p.pos);
+    for (const t of slots) template = template.slice(0, t.pos - offset) + `{${t.text}}` + template.slice(t.pos - offset + 1);
+    const clean = normalizeFormula(text);
+    const params = [
+      { name: "x", kind: "x", description: "independent variable" },
+      { name: "y", kind: "y", description: "function value" },
+      ...names.map((n) => ({ name: n, kind: "factor", description: "", min: -10, max: 10, default: 1 }))
+    ];
+    return {
+      id: FORMULA_PREFIX + clean,
+      name: "Own formula",
+      description: `Own formula y=${clean}`,
+      formula: `y=${template.trim()}`,
+      params,
+      areas: [{ min: -Infinity, max: Infinity }],
+      poles: parser.usesDivision,
+      evaluate: (v) => node(v)
+    };
+  }
+  function isFormulaId(id) {
+    return id.startsWith(FORMULA_PREFIX);
+  }
+
   // src/core/definition.ts
   var UNBOUNDED = [{ min: -Infinity, max: Infinity }];
   function factor(name, def, description = "") {
@@ -215,9 +479,73 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     areas: UNBOUNDED,
     evaluate: (v) => v.a * v.x * v.x * v.x + v.b * v.x * v.x + v.c * v.x + v.d
   };
-  var definitions = [poly1, poly2, poly3];
+  var sine = {
+    id: "sin",
+    name: "Sine Function",
+    description: "Sine function like y=a sin(bx+c)+d: amplitude a, frequency b, shift c, offset d",
+    formula: "y={a}sin({b}x+{c})+{d}",
+    params: [X, Y, factor("a", 1), factor("b", 1), factor("c", 0), factor("d", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * Math.sin(v.b * v.x + v.c) + v.d
+  };
+  var cosine = {
+    id: "cos",
+    name: "Cosine Function",
+    description: "Cosine function like y=a cos(bx+c)+d: amplitude a, frequency b, shift c, offset d",
+    formula: "y={a}cos({b}x+{c})+{d}",
+    params: [X, Y, factor("a", 1), factor("b", 1), factor("c", 0), factor("d", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * Math.cos(v.b * v.x + v.c) + v.d
+  };
+  var exponential = {
+    id: "exp",
+    name: "Exponential Function",
+    description: "Exponential function like y=a e^(bx)+c",
+    formula: "y={a}e^({b}x)+{c}",
+    params: [X, Y, factor("a", 1), factor("b", 1), factor("c", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * Math.exp(v.b * v.x) + v.c
+  };
+  var logarithm = {
+    id: "ln",
+    name: "Logarithm Function",
+    description: "Natural logarithm like y=a ln(x+b)+c, only defined for x+b>0",
+    formula: "y={a}ln(x+{b})+{c}",
+    params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * Math.log(v.x + v.b) + v.c
+  };
+  var inverse = {
+    id: "inv",
+    name: "Reciprocal Function",
+    description: "Reciprocal function like y=a/(x+b)+c with a pole at x=-b",
+    formula: "y={a}/(x+{b})+{c}",
+    params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0)],
+    areas: UNBOUNDED,
+    poles: true,
+    evaluate: (v) => v.a / (v.x + v.b) + v.c
+  };
+  var absolute = {
+    id: "abs",
+    name: "Absolute Value Function",
+    description: "Absolute value function like y=a|x+b|+c",
+    formula: "y={a}|x+{b}|+{c}",
+    params: [X, Y, factor("a", 1), factor("b", 0), factor("c", 0)],
+    areas: UNBOUNDED,
+    evaluate: (v) => v.a * Math.abs(v.x + v.b) + v.c
+  };
+  var definitions = [poly1, poly2, poly3, sine, cosine, exponential, logarithm, inverse, absolute];
   function getDefinition(id) {
+    if (isFormulaId(id)) return compileFormula(id.slice(FORMULA_PREFIX.length)).definition;
     return definitions.find((d) => d.id === id);
+  }
+  function resolveDefinition(id) {
+    if (isFormulaId(id)) {
+      const r = compileFormula(id.slice(FORMULA_PREFIX.length));
+      return r.definition ? { definition: r.definition } : { error: `${r.error?.message} (position ${(r.error?.pos ?? 0) + 1})` };
+    }
+    const d = definitions.find((x) => x.id === id);
+    return d ? { definition: d } : {};
   }
   function factorsOf(def) {
     return def.params.filter((p) => p.kind === "factor");
@@ -397,6 +725,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     const areas = intersectAreas(curve.areas, view.xMin - margin, view.xMax + margin);
     const limit = limitPx / view.pxPerUnit;
     const segments = [];
+    const poles = curve.definition.poles === true;
     for (const area of areas) {
       const n = Math.max(1, Math.min(maxSamples, Math.ceil((area.max - area.min) * view.pxPerUnit * perPx)));
       const step = (area.max - area.min) / n;
@@ -405,6 +734,11 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         const x = i === n ? area.max : area.min + i * step;
         const y = curve.valueAt(x);
         if (Number.isFinite(y) && Math.abs(y - view.cy) <= limit) {
+          const prev = run[run.length - 1];
+          if (poles && prev && Math.abs(y - prev.y) > 1.5 * (view.yMax - view.yMin)) {
+            segments.push(run);
+            run = [];
+          }
           run.push({ x, y });
         } else if (run.length) {
           segments.push(run);
@@ -678,7 +1012,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     "view.cy": "y of the view centre in units.",
     "view.pxPerUnit": `Zoom in pixels per unit, ${MIN_PX_PER_UNIT} to ${MAX_PX_PER_UNIT}. The old Scale is 1 divided by this (Scale 0.1 = 10).`,
     current: "Name of the current curve (optional).",
-    definition: `Curve family: ${definitions.map((d) => d.id).join(", ")}.`,
+    definition: `Curve family: ${definitions.map((d) => d.id).join(", ")}, or an own formula like formula:a*sin(b*x)+c.`,
     name: "Name of the curve, must not be empty. Names may repeat, but unique names are easier to use in the console.",
     color: `A palette name (${palette.map((p) => p.name).join(", ")}) or #rrggbb.`,
     lineSize: `Line width in pixels, whole number ${MIN_LINE_SIZE} to ${MAX_LINE_SIZE}.`,
@@ -738,7 +1072,10 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         for (const k of Object.keys(item)) if (!CURVE_KEYS.includes(k)) note(`${at}.${k}`, "unknown key, ignored");
         const before = errors.length;
         const def = typeof item.definition === "string" ? getDefinition(item.definition) : void 0;
-        if (!def) err(`${at}.definition`, `unknown curve family ${JSON.stringify(item.definition)}; use ${definitions.map((d) => d.id).join(", ")}`);
+        if (!def) {
+          const why = typeof item.definition === "string" ? resolveDefinition(item.definition).error : void 0;
+          err(`${at}.definition`, why ? `the own formula is wrong: ${why}` : `unknown curve family ${JSON.stringify(item.definition)}; use ${definitions.map((d) => d.id).join(", ")} or formula:<expression>`);
+        }
         let name = `Curve${i + 1}`;
         if (item.name === void 0) note(`${at}.name`, `missing, will be called ${name}`);
         else if (typeof item.name !== "string" || item.name.trim() === "") err(`${at}.name`, "must be a text that is not empty");
@@ -1097,6 +1434,37 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         c("poly3", "Wide cubic", "red", { a: 1e-5, b: 0, c: -0.5, d: 0 }),
         c("poly1", "Slope", "green", { a: 0.5, b: 10 })
       ], "Wide parabola", 1)
+    },
+    {
+      id: "waves",
+      name: "07 Waves",
+      description: "Sine and cosine: amplitude a, frequency b, shift c, offset d.",
+      set: set([
+        c("sin", "Sine", "blue", { a: 2, b: 1, c: 0, d: 0 }),
+        c("cos", "Cosine", "red", { a: 1, b: 2, c: 0, d: 0 }),
+        c("sin", "Slow and shifted", "green", { a: 3, b: 0.5, c: 1, d: -1 })
+      ], "Sine", 30)
+    },
+    {
+      id: "growth",
+      name: "08 Growth and poles",
+      description: "Exponential, logarithm, reciprocal (with a pole at x=-b) and absolute value.",
+      set: set([
+        c("exp", "Growth", "orange", { a: 0.5, b: 0.5, c: 0 }),
+        c("ln", "Logarithm", "purple", { a: 2, b: 0, c: 0 }),
+        c("inv", "Reciprocal", "teal", { a: 2, b: -1, c: 0 }),
+        c("abs", "Absolute", "gray", { a: 1, b: 0, c: -3 })
+      ], "Growth")
+    },
+    {
+      id: "formulas",
+      name: "09 Own formulas",
+      description: "Curves made from a typed formula. Letters other than x and e become factors with sliders.",
+      set: set([
+        c("formula:a*sin(b*x)/x", "Sinc like", "blue", { a: 4, b: 2 }),
+        c("formula:a*exp(-x^2/b)", "Bell", "red", { a: 3, b: 4 }),
+        c("formula:tan(x)", "Tangent", "green", {})
+      ], "Bell")
     }
   ];
   function startWorkspace() {
@@ -1196,9 +1564,14 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     return n;
   }
   function findFamily(v) {
+    if (isFormulaId(v)) {
+      const r = resolveDefinition(v);
+      if (!r.definition) throw new CommandError(`the own formula is wrong: ${r.error}`);
+      return r.definition;
+    }
     const s = v.toLowerCase();
     const d = definitions.find((x) => x.id.toLowerCase() === s || x.name.toLowerCase() === s);
-    if (!d) throw new CommandError(`unknown curve family "${v}", use ${definitions.map((x) => x.id).join(", ")}`);
+    if (!d) throw new CommandError(`unknown curve family "${v}", use ${definitions.map((x) => x.id).join(", ")} or "formula:<expression>"`);
     return d;
   }
   function find(list, v, what) {
@@ -2256,20 +2629,72 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     let name = "";
     let formula;
     let nameInput;
+    let custom = false;
+    let expr = "a*sin(b*x)+c";
+    let valid = true;
+    let factorsBox;
+    let formulaStatus;
+    let addBtn;
+    let descEl;
+    function fillFactors() {
+      clear(factorsBox);
+      for (const p of factorsOf(def)) {
+        factorsBox.appendChild(
+          factorControl(p, values[p.name], (v) => {
+            values[p.name] = v;
+            updatePreview();
+          }, factorHint(def, p.name)).el
+        );
+      }
+    }
+    function checkExpr() {
+      const r = compileFormula(expr);
+      clear(formulaStatus);
+      if (r.definition) {
+        valid = true;
+        const old = values;
+        def = r.definition;
+        descEl.textContent = def.description;
+        values = defaultValues(def);
+        for (const k of Object.keys(values)) if (k in old) values[k] = old[k];
+        formulaStatus.className = "status ok";
+        formulaStatus.append(h("span", {}, factorsOf(def).length ? `Factors: ${factorsOf(def).map((p) => p.name).join(", ")}` : "No factors, just x"));
+        fillFactors();
+      } else {
+        valid = false;
+        const pos = Math.min(r.error?.pos ?? 0, expr.length);
+        formulaStatus.className = "status bad";
+        formulaStatus.append(
+          h("div", {}, `${r.error?.message} (position ${pos + 1})`),
+          h("pre", { class: "caret" }, `${expr}
+${" ".repeat(pos)}^`)
+        );
+        stage2.setPreview(null);
+      }
+      addBtn.disabled = !valid;
+      if (valid) updatePreview();
+    }
     function updatePreview() {
+      if (!valid) return;
       const c2 = new Curve("preview", name || manager2.nextName, def, manager2.nextColor);
       for (const [k, v] of Object.entries(values)) c2.setParam(k, v);
       formula.textContent = c2.formula;
       stage2.setPreview(c2);
     }
-    function build() {
+    function build2() {
       clear(panel.body);
-      const family = h("select", { title: "Curve family" }, ...definitions.map((d) => h("option", { value: d.id }, d.name)));
-      family.value = def.id;
+      const family = h("select", { title: "Curve family" }, ...definitions.map((d) => h("option", { value: d.id }, d.name)), h("option", { value: "formula" }, "Own formula\u2026"));
+      family.value = custom ? "formula" : def.id;
       family.addEventListener("change", () => {
-        def = definitions.find((d) => d.id === family.value) ?? definitions[0];
-        values = defaultValues(def);
-        build();
+        custom = family.value === "formula";
+        if (custom) {
+          valid = true;
+        } else {
+          valid = true;
+          def = definitions.find((d) => d.id === family.value) ?? definitions[0];
+          values = defaultValues(def);
+        }
+        build2();
       });
       nameInput = h("input", { type: "text", placeholder: manager2.nextName, title: "Name of the new curve", value: name });
       nameInput.addEventListener("input", () => {
@@ -2280,27 +2705,33 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         if (e.key === "Enter") add();
       });
       formula = h("div", { class: "formula", title: def.description });
-      const factors = h("div", { class: "factors" });
-      for (const p of factorsOf(def)) {
-        factors.appendChild(
-          factorControl(p, values[p.name], (v) => {
-            values[p.name] = v;
-            updatePreview();
-          }, factorHint(def, p.name)).el
-        );
-      }
-      const addBtn = h("button", { class: "primary", onclick: add }, "Add");
+      descEl = h("div", { class: "desc" }, def.description);
+      factorsBox = h("div", { class: "factors" });
+      formulaStatus = h("div", { class: "status ok" });
+      addBtn = h("button", { class: "primary", onclick: add }, "Add");
+      const exprInput = h("input", { type: "text", class: "expr", placeholder: "a*sin(b*x)+c", title: "Formula in x. Letters other than x and e become factors; sin cos tan exp ln sqrt abs pi ...", value: expr });
+      exprInput.addEventListener("input", () => {
+        expr = exprInput.value;
+        checkExpr();
+      });
+      exprInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && valid) add();
+      });
       panel.body.append(
         h("div", { class: "field" }, h("label", {}, "Family"), family),
+        ...custom ? [h("div", { class: "field" }, h("label", {}, "y ="), exprInput), formulaStatus] : [],
         h("div", { class: "field" }, h("label", {}, "Name"), nameInput),
         formula,
-        h("div", { class: "desc" }, def.description),
-        factors,
+        descEl,
+        factorsBox,
         h("div", { class: "buttons" }, addBtn)
       );
+      if (custom) checkExpr();
+      else fillFactors();
       updatePreview();
     }
     function add() {
+      if (custom && !valid) return;
       const label = name;
       const vals = { ...values };
       panel.hide();
@@ -2309,7 +2740,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     panel.onShow = () => {
       name = "";
       values = defaultValues(def);
-      build();
+      build2();
       nameInput.focus();
     };
     panel.onHide = () => stage2.setPreview(null);
@@ -2855,7 +3286,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       h(
         "ul",
         {},
-        h("li", {}, "Add: new curve with live preview"),
+        h("li", {}, "Add: new curve with live preview; choose Own formula\u2026 to type y = f(x), letters other than x and e become factors"),
         h("li", {}, "\u2026: name, colour, line size, factors and x areas of the current curve"),
         h("li", {}, "Props: line size of all curves, grid, scale"),
         h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),
