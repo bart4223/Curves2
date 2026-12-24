@@ -6,7 +6,7 @@ import { clamp, normalizeAreas } from "./params.ts";
 
 export class Curve {
   readonly id: string;
-  readonly definition: CurveDefinition;
+  definition: CurveDefinition;
   name: string;
   color: string;
   lineSize: number;
@@ -43,6 +43,17 @@ export class Curve {
     const v = clamp(value, def.min ?? -Infinity, def.max ?? Infinity);
     this.values[name] = v;
     return v;
+  }
+
+  /** Another definition (own formulas): factors with the same name keep their value, new ones start at their default. */
+  setDefinition(definition: CurveDefinition): void {
+    const old = this.values;
+    this.definition = definition;
+    this.values = defaultValues(definition);
+    for (const p of factorsOf(definition)) {
+      const v = old[p.name];
+      if (v !== undefined) this.values[p.name] = clamp(v, p.min ?? -Infinity, p.max ?? Infinity);
+    }
   }
 
   get formula(): string {

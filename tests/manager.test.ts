@@ -178,3 +178,23 @@ test("a curve is sampled in the manager's view", async () => {
   const s = sampleCurve(c, m.view)[0];
   assert.ok(s[0].x < -39.9 && s[s.length - 1].x > 39.9);
 });
+
+test("own formula curves can be edited, factors with the same letter keep their value", async () => {
+  const { CurveManager, getDefinition, compileFormula } = await import("../src/core/index.ts");
+  const m = new CurveManager();
+  const def = compileFormula("a*x+b").definition!;
+  const c = m.addCurve(def, "F", { a: 3, b: 2 });
+  let changed = 0;
+  m.addListener({ curveChanged: () => void changed++ });
+  m.setCurveFormula(c, "a*x^2+c");
+  assert.equal(changed, 1);
+  assert.equal(c.getParam("a"), 3);
+  assert.equal(c.getParam("c"), 1); // new factor: default
+  assert.throws(() => c.getParam("b"));
+  assert.equal(c.valueAt(2), 3 * 4 + 1);
+  assert.equal(c.definition.id, "formula:a*x^2+c");
+  assert.throws(() => m.setCurveFormula(c, "a*x+"), /position/);
+  assert.equal(c.definition.id, "formula:a*x^2+c"); // unchanged after an error
+  const p = m.addCurve(getDefinition("poly1")!, "L");
+  assert.throws(() => m.setCurveFormula(p, "x"), /only own formulas/);
+});

@@ -1,6 +1,7 @@
 // Curve properties panel: the current curve's name, colour, line size, factors and areas.
 import { isDark } from "./theme.ts";
 import type { Curve, CurveManager } from "../core/index.ts";
+import { compileFormula, isFormulaId } from "../core/index.ts";
 import { areasToData, areasToText, dataToAreas, FIELD_HINTS, factorHint, factorsOf, isValidColor, palette, parseAreasText, resolveColor } from "../core/index.ts";
 import { clear, h } from "./dom.ts";
 import type { FactorControl } from "./factor.ts";
@@ -9,6 +10,7 @@ import type { Panel } from "./panels.ts";
 
 export function setupCurvePanel(panel: Panel, manager: CurveManager): void {
   let shown: Curve | null = null;
+  let shownDef: unknown = null;
   let nameInput: HTMLInputElement;
   let formula: HTMLElement;
   let sizeSelect: HTMLSelectElement;
@@ -26,6 +28,7 @@ export function setupCurvePanel(panel: Panel, manager: CurveManager): void {
     swatches = [];
     const curve = manager.currentCurve;
     shown = curve;
+    shownDef = curve?.definition ?? null;
     if (!curve) {
       panel.body.append(h("p", { class: "empty" }, "No curve is selected. Add one with Add, or pick one in the list."));
       return;
@@ -86,6 +89,31 @@ export function setupCurvePanel(panel: Panel, manager: CurveManager): void {
       manager.setCurveAreas(curve, dataToAreas(r.areas));
     });
 
+    // own formulas can be edited after they were created
+    let exprRow: HTMLElement | null = null;
+    if (isFormulaId(curve.definition.id)) {
+      const expr = h("input", { type: "text", class: "expr", title: "The expression: x, constants pi and e, letters for factors", value: curve.definition.id.slice("formula:".length) });
+      const note = h("div", { class: "note" });
+      expr.addEventListener("input", () => {
+        const r = compileFormula(expr.value);
+        expr.classList.toggle("invalid", !r.definition);
+        note.textContent = r.definition ? "" : `${r.error!.message} (position ${r.error!.pos + 1})`;
+      });
+      const apply = () => {
+        if (expr.value === curve.definition.id.slice("formula:".length)) return;
+        try {
+          manager.setCurveFormula(curve, expr.value);
+        } catch (e) {
+          expr.classList.add("invalid");
+          note.textContent = (e as Error).message;
+        }
+      };
+      expr.addEventListener("change", apply);
+      expr.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") expr.blur();
+      });
+      exprRow = h("div", {}, h("div", { class: "field" }, h("label", {}, "y ="), expr), note);
+    }
     const fbox = h("div", { class: "factors" });
     for (const p of factorsOf(curve.definition)) {
       const fc = factorControl(p, curve.getParam(p.name), (v) => manager.setCurveParam(curve, p.name, v), factorHint(curve.definition, p.name));
@@ -95,6 +123,7 @@ export function setupCurvePanel(panel: Panel, manager: CurveManager): void {
 
     panel.body.append(
       h("div", { class: "field" }, h("label", {}, "Name"), nameInput),
+      ...(exprRow ? [exprRow] : []),
       formula,
       desc,
       h("div", { class: "field" }, h("label", {}, "Colour"), sw),
@@ -132,7 +161,9 @@ export function setupCurvePanel(panel: Panel, manager: CurveManager): void {
       if (panel.isOpen) rebuild();
     },
     curveChanged: (c) => {
-      if (panel.isOpen && c === shown && c === manager.currentCurve) patch(c);
+      if (!panel.isOpen || c !== shown || c !== manager.currentCurve) return;
+      if (c.definition !== shownDef) rebuild();
+      else patch(c);
     },
   });
   panel.onShow = rebuild;

@@ -102,12 +102,18 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Animation panel (factor, from, to, seconds, mode, Play / Pause / Stop / Step), Animate button in Control
 - [x] Console: `anim.start`, `anim.play`, `anim.pause`, `anim.stop`, `anim.step`, `anim.status`; View menu entry
 
-### 6c – Analysis  (done, waiting for test)
+### 6c – Analysis  (done, tested)
 
 - [x] Core `analysis.ts`: roots (sign changes and touching points, poles are no roots), extrema, derivative (five point formula), tangent, tests
 - [x] Per window switches: roots (rings), extrema (diamonds), derivative (dashed), tangent at the mouse position with a readout
 - [x] Analysis panel with switches and a list of roots and extrema of the visible part; Analyze button in Control; View menu entry
 - [x] Console: `analysis.roots|extrema|derivative|tangent [on|off]`, `analysis.list`, `analysis.at <x>`
+
+### 6a+ – Edit own formulas  (done, waiting for test)
+
+- [x] The Curve panel shows the expression of an own formula curve; Enter or leaving the field applies it, wrong text is marked with its position
+- [x] Factors with the same letter keep their value, new letters start at their default
+- [x] Console: `curve.formula <curve> <expression>`
 
 ### 6d – History and compare  (open)
 

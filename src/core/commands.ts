@@ -362,6 +362,20 @@ export const commands: Command[] = [
     },
   },
   {
+    name: "curve.formula",
+    params: [P.curve, { name: "formula", kind: "rest", description: "new expression, e.g. a*sin(b*x)+c (only for own formula curves)" }],
+    description: "Change the expression of an own formula curve. Factors with the same letter keep their value.",
+    run: (env, a) => {
+      const c = curveArg(env, a[0]);
+      try {
+        mgr(env).setCurveFormula(c, a[1]);
+      } catch (e) {
+        throw new CommandError((e as Error).message);
+      }
+      return `curve "${c.name}": ${c.formula}`;
+    },
+  },
+  {
     name: "curve.color",
     params: [P.curve, { name: "color", kind: "color", description: `palette name (${palette.map((p) => p.name).join(", ")}) or #rrggbb` }],
     description: "Set the colour of a curve.",

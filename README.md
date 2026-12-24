@@ -92,3 +92,4 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-23 | Six more curve families, own formulas with a safe parser, three samples, 110 tests (Phase 6a) |
 | 2026-12-23 | Animation of factors: panel, console commands, one animation per window, 117 tests (Phase 6b) |
 | 2026-12-23 | Analysis: roots, extrema, derivative, tangent at the mouse, panel and console commands, ResizeObserver fix, 127 tests (Phase 6c) |
+| 2026-12-24 | Own formula curves are editable (panel field, `curve.formula`), 129 tests |

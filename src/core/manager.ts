@@ -1,3 +1,4 @@
+import { compileFormula, isFormulaId } from "./formula.ts";
 // CurveManager: curves, current curve, line size, view and events (old: CurveManager + CurveEventListener).
 import { Curve } from "./curve.ts";
 import type { Area } from "./params.ts";
@@ -115,6 +116,15 @@ export class CurveManager {
     const n = name.trim();
     if (n === "") throw new Error("curve name must not be empty");
     curve.name = n;
+    this.emit((l) => l.curveChanged?.(curve));
+  }
+
+  /** Changes the expression of an own formula curve. Throws with the position of the error. */
+  setCurveFormula(curve: Curve, text: string): void {
+    if (!isFormulaId(curve.definition.id)) throw new Error(`${curve.name} is not an own formula, only own formulas can be edited`);
+    const r = compileFormula(text);
+    if (!r.definition) throw new Error(`${r.error!.message} (position ${r.error!.pos + 1})`);
+    curve.setDefinition(r.definition);
     this.emit((l) => l.curveChanged?.(curve));
   }
 

@@ -626,6 +626,16 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       this.values[name] = v;
       return v;
     }
+    /** Another definition (own formulas): factors with the same name keep their value, new ones start at their default. */
+    setDefinition(definition) {
+      const old = this.values;
+      this.definition = definition;
+      this.values = defaultValues(definition);
+      for (const p of factorsOf(definition)) {
+        const v = old[p.name];
+        if (v !== void 0) this.values[p.name] = clamp(v, p.min ?? -Infinity, p.max ?? Infinity);
+      }
+    }
     get formula() {
       return renderFormula(this.definition, this.values);
     }
@@ -837,6 +847,14 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       const n = name.trim();
       if (n === "") throw new Error("curve name must not be empty");
       curve.name = n;
+      this.emit((l) => l.curveChanged?.(curve));
+    }
+    /** Changes the expression of an own formula curve. Throws with the position of the error. */
+    setCurveFormula(curve, text) {
+      if (!isFormulaId(curve.definition.id)) throw new Error(`${curve.name} is not an own formula, only own formulas can be edited`);
+      const r = compileFormula(text);
+      if (!r.definition) throw new Error(`${r.error.message} (position ${r.error.pos + 1})`);
+      curve.setDefinition(r.definition);
       this.emit((l) => l.curveChanged?.(curve));
     }
     setCurveColor(curve, color) {
@@ -1971,6 +1989,20 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
           throw new CommandError(e.message);
         }
         return `curve renamed to "${c2.name}"`;
+      }
+    },
+    {
+      name: "curve.formula",
+      params: [P.curve, { name: "formula", kind: "rest", description: "new expression, e.g. a*sin(b*x)+c (only for own formula curves)" }],
+      description: "Change the expression of an own formula curve. Factors with the same letter keep their value.",
+      run: (env2, a) => {
+        const c2 = curveArg(env2, a[0]);
+        try {
+          mgr(env2).setCurveFormula(c2, a[1]);
+        } catch (e) {
+          throw new CommandError(e.message);
+        }
+        return `curve "${c2.name}": ${c2.formula}`;
       }
     },
     {
@@ -3498,6 +3530,7 @@ ${" ".repeat(pos)}^`)
   // src/ui/curveprops.ts
   function setupCurvePanel(panel, manager2) {
     let shown = null;
+    let shownDef = null;
     let nameInput;
     let formula;
     let sizeSelect;
@@ -3513,6 +3546,7 @@ ${" ".repeat(pos)}^`)
       swatches = [];
       const curve = manager2.currentCurve;
       shown = curve;
+      shownDef = curve?.definition ?? null;
       if (!curve) {
         panel.body.append(h("p", { class: "empty" }, "No curve is selected. Add one with Add, or pick one in the list."));
         return;
@@ -3569,6 +3603,30 @@ ${" ".repeat(pos)}^`)
         areasNote.textContent = "";
         manager2.setCurveAreas(curve, dataToAreas(r.areas));
       });
+      let exprRow = null;
+      if (isFormulaId(curve.definition.id)) {
+        const expr = h("input", { type: "text", class: "expr", title: "The expression: x, constants pi and e, letters for factors", value: curve.definition.id.slice("formula:".length) });
+        const note = h("div", { class: "note" });
+        expr.addEventListener("input", () => {
+          const r = compileFormula(expr.value);
+          expr.classList.toggle("invalid", !r.definition);
+          note.textContent = r.definition ? "" : `${r.error.message} (position ${r.error.pos + 1})`;
+        });
+        const apply = () => {
+          if (expr.value === curve.definition.id.slice("formula:".length)) return;
+          try {
+            manager2.setCurveFormula(curve, expr.value);
+          } catch (e) {
+            expr.classList.add("invalid");
+            note.textContent = e.message;
+          }
+        };
+        expr.addEventListener("change", apply);
+        expr.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") expr.blur();
+        });
+        exprRow = h("div", {}, h("div", { class: "field" }, h("label", {}, "y ="), expr), note);
+      }
       const fbox = h("div", { class: "factors" });
       for (const p of factorsOf(curve.definition)) {
         const fc = factorControl(p, curve.getParam(p.name), (v) => manager2.setCurveParam(curve, p.name, v), factorHint(curve.definition, p.name));
@@ -3577,6 +3635,7 @@ ${" ".repeat(pos)}^`)
       }
       panel.body.append(
         h("div", { class: "field" }, h("label", {}, "Name"), nameInput),
+        ...exprRow ? [exprRow] : [],
         formula,
         desc,
         h("div", { class: "field" }, h("label", {}, "Colour"), sw),
@@ -3611,7 +3670,9 @@ ${" ".repeat(pos)}^`)
         if (panel.isOpen) rebuild();
       },
       curveChanged: (c2) => {
-        if (panel.isOpen && c2 === shown && c2 === manager2.currentCurve) patch(c2);
+        if (!panel.isOpen || c2 !== shown || c2 !== manager2.currentCurve) return;
+        if (c2.definition !== shownDef) rebuild();
+        else patch(c2);
       }
     });
     panel.onShow = rebuild;

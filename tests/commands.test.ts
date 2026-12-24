@@ -318,3 +318,14 @@ test("analysis commands", async () => {
   await assert.rejects(() => run("analysis.at x"), /must be a number/);
   assert.ok(findCommand("analysis.derivative"));
 });
+
+test("curve.formula edits an own formula and refuses families", async () => {
+  const env = makeEnv();
+  const run = (l: string) => runLine(env, l);
+  await run('curve.add "formula:a*x+b" F');
+  assert.match(await run("curve.formula F a*sin(x) + c"), /F/);
+  assert.equal(env.workspace.active.manager.currentCurve!.definition.id, "formula:a*sin(x) + c");
+  await assert.rejects(() => run("curve.formula F a*"), /position/);
+  await run("curve.add poly1 L");
+  await assert.rejects(() => run("curve.formula L x"), /only own formulas/);
+});
