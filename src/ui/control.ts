@@ -71,7 +71,13 @@ export function setupControl(host: PanelHost, manager: CurveManager, windows: Wi
     message,
   );
 
+  let curvesSig = "";
   function syncCurves(): void {
+    // curveChanged comes with every animation frame: rebuild the list only when it really changed,
+    // otherwise an open drop-down closes again at once and cannot be used
+    const sig = JSON.stringify([manager.all.map((c) => [c.id, c.name]), manager.currentCurve?.id ?? ""]);
+    if (sig === curvesSig) return;
+    curvesSig = sig;
     clear(combo);
     for (const c of manager.all) combo.appendChild(h("option", { value: c.id }, c.name));
     if (manager.all.length === 0) combo.appendChild(h("option", { value: "" }, "(no curves)"));

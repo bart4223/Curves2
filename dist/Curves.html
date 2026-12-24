@@ -3552,7 +3552,11 @@ ${" ".repeat(pos)}^`)
       ),
       message
     );
+    let curvesSig = "";
     function syncCurves() {
+      const sig = JSON.stringify([manager2.all.map((c2) => [c2.id, c2.name]), manager2.currentCurve?.id ?? ""]);
+      if (sig === curvesSig) return;
+      curvesSig = sig;
       clear(combo);
       for (const c2 of manager2.all) combo.appendChild(h("option", { value: c2.id }, c2.name));
       if (manager2.all.length === 0) combo.appendChild(h("option", { value: "" }, "(no curves)"));

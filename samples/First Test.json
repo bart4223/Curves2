@@ -1,0 +1,63 @@
+{
+  "format": "curves",
+  "version": 1,
+  "view": {
+    "cx": 0,
+    "cy": 0,
+    "pxPerUnit": 40
+  },
+  "curves": [
+    {
+      "definition": "poly2",
+      "name": "Parabola",
+      "color": "blue",
+      "lineSize": 1,
+      "params": {
+        "a": 1,
+        "b": 0,
+        "c": 0
+      },
+      "areas": [
+        {
+          "min": null,
+          "max": null
+        }
+      ]
+    },
+    {
+      "definition": "poly1",
+      "name": "Line",
+      "color": "red",
+      "lineSize": 1,
+      "params": {
+        "a": -5,
+        "b": 1
+      },
+      "areas": [
+        {
+          "min": null,
+          "max": null
+        }
+      ]
+    },
+    {
+      "definition": "sin",
+      "name": "Sinus",
+      "color": "green",
+      "lineSize": 1,
+      "params": {
+        "a": -5,
+        "b": 1,
+        "c": 0,
+        "d": 0
+      },
+      "areas": [
+        {
+          "min": null,
+          "max": null
+        }
+      ]
+    }
+  ],
+  "current": "Sinus"
+}

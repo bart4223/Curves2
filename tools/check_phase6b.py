@@ -96,6 +96,23 @@ async def run(scheme):
         await pg.fill(P + " input >> nth=0", "-2")
         await pg.click(P + " button:text-is('Stop')")
 
+        # switching the current curve while an animation runs
+        await pg.click(P + " button:text-is('Stop')")
+        await pg.click(P + " button.primary")
+        await ev("window.__curves.manager.addCurve(window.__curves.manager.all[0].definition, 'Second')")
+        await pg.wait_for_timeout(200)
+        await ev("document.querySelector('[data-panel=control] select.combo').options[0].dataset.mark = '1'")
+        await pg.wait_for_timeout(300)
+        ok(await ev("document.querySelector('[data-panel=control] select.combo').options[0].dataset.mark") == "1", S + "curve list is not rebuilt on every animation frame")
+        await pg.select_option("[data-panel=control] select.combo >> nth=0", label="Second")
+        await pg.wait_for_timeout(300)
+        ok(await ev("window.__curves.manager.currentCurve.name") == "Second", S + "current curve can be switched while animating")
+        ok(await ev("window.__curves.animUi.entry().anim.playing"), S + "the animation keeps running on its curve")
+        t0 = await ev("performance.now()")
+        await ev("window.__curves.manager.setCurrentCurve(window.__curves.manager.all[0])")
+        ok(await ev("performance.now()") - t0 < 300, S + "switching back is fast")
+        await pg.click(P + " button:text-is('Stop')")
+
         # console commands and independence of windows
         await pg.click("[data-panel=control] button:text-is('Console')")
         inp = "[data-panel=console] input.cin"
