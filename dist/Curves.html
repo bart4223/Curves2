@@ -1495,32 +1495,6 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     return { format: WORKSPACE_FORMAT, version: WORKSPACE_VERSION, windows: [{ name: "Window1", set: curveSetFromManager(m) }] };
   }
 
-  // src/core/settings.ts
-  function defaultSettings() {
-    return { layout: {}, app: { theme: "auto", modern: false, restore: false }, workspace: null };
-  }
-  function parseSettings(raw) {
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-    const r = raw;
-    const out = defaultSettings();
-    if (typeof r.layout === "object" && r.layout !== null && !Array.isArray(r.layout)) {
-      for (const [id, v] of Object.entries(r.layout)) {
-        if (typeof v !== "object" || v === null) continue;
-        const p = v;
-        if (typeof p.x !== "number" || typeof p.y !== "number" || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-        out.layout[id] = { x: Math.round(p.x), y: Math.round(p.y), open: p.open === true };
-      }
-    }
-    if (typeof r.app === "object" && r.app !== null) {
-      const a = r.app;
-      if (a.theme === "auto" || a.theme === "light" || a.theme === "dark") out.app.theme = a.theme;
-      if (typeof a.modern === "boolean") out.app.modern = a.modern;
-      if (typeof a.restore === "boolean") out.app.restore = a.restore;
-    }
-    if (r.workspace !== void 0) out.workspace = checkWorkspaceValue(r.workspace).workspace;
-    return out;
-  }
-
   // src/core/animation.ts
   var ANIM_MODES = ["loop", "pingpong", "once"];
   var STEP_FRACTION = 1 / 20;
@@ -1610,6 +1584,46 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       return this.value;
     }
   };
+
+  // src/core/settings.ts
+  function defaultAnim() {
+    return { from: -5, to: 5, seconds: 4, mode: "loop" };
+  }
+  function defaultSettings() {
+    return { layout: {}, app: { theme: "auto", modern: false, restore: false, anim: defaultAnim() }, workspace: null };
+  }
+  function parseSettings(raw) {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+    const r = raw;
+    const out = defaultSettings();
+    if (typeof r.layout === "object" && r.layout !== null && !Array.isArray(r.layout)) {
+      for (const [id, v] of Object.entries(r.layout)) {
+        if (typeof v !== "object" || v === null) continue;
+        const p = v;
+        if (typeof p.x !== "number" || typeof p.y !== "number" || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+        out.layout[id] = { x: Math.round(p.x), y: Math.round(p.y), open: p.open === true };
+      }
+    }
+    if (typeof r.app === "object" && r.app !== null) {
+      const a = r.app;
+      if (a.theme === "auto" || a.theme === "light" || a.theme === "dark") out.app.theme = a.theme;
+      if (typeof a.modern === "boolean") out.app.modern = a.modern;
+      if (typeof a.restore === "boolean") out.app.restore = a.restore;
+      if (typeof a.anim === "object" && a.anim !== null) {
+        const n = a.anim;
+        const fin = (v) => typeof v === "number" && Number.isFinite(v);
+        if (fin(n.from) && fin(n.to) && n.from !== n.to) {
+          out.app.anim.from = n.from;
+          out.app.anim.to = n.to;
+        }
+        if (fin(n.seconds) && n.seconds >= 0.1 && n.seconds <= 600) out.app.anim.seconds = n.seconds;
+        if (ANIM_MODES.includes(n.mode)) out.app.anim.mode = n.mode;
+      }
+    }
+    if (typeof r.savedAt === "number" && Number.isFinite(r.savedAt)) out.savedAt = r.savedAt;
+    if (r.workspace !== void 0) out.workspace = checkWorkspaceValue(r.workspace).workspace;
+    return out;
+  }
 
   // src/core/analysis.ts
   var ANALYSIS_KEYS = ["roots", "extrema", "derivative", "tangent"];
@@ -2516,6 +2530,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     theme = "auto";
     modern = false;
     restore = false;
+    anim = defaultAnim();
     listeners = [];
     get(key) {
       return this[key];
@@ -2526,6 +2541,13 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       applyTheme(mode);
       this.listeners.forEach((l) => l("theme"));
     }
+    /** Remembers the values of the Animation panel. */
+    setAnim(part) {
+      const next = { ...this.anim, ...part };
+      if (JSON.stringify(next) === JSON.stringify(this.anim)) return;
+      this.anim = next;
+      this.listeners.forEach((l) => l("anim"));
+    }
     set(key, value) {
       if (this[key] === value) return;
       this[key] = value;
@@ -2533,8 +2555,9 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       this.listeners.forEach((l) => l(key));
     }
     /** Sets both without telling the listeners about a change to save (used when loading). */
-    load(modern, restore, theme) {
+    load(modern, restore, theme, anim = defaultAnim()) {
       this.theme = theme;
+      this.anim = { ...anim };
       applyTheme(theme);
       this.modern = modern;
       this.restore = restore;
@@ -2545,7 +2568,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       this.listeners.push(cb);
     }
     snapshot() {
-      return { theme: this.theme, modern: this.modern, restore: this.restore };
+      return { theme: this.theme, modern: this.modern, restore: this.restore, anim: { ...this.anim } };
     }
     applyLook() {
       document.body.classList.toggle("modern", this.modern);
@@ -2614,7 +2637,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
   }
 
   // src/ui/appenv.ts
-  function createEnv(windows2, host2, app2, console, files2, anim) {
+  function createEnv(windows2, host2, app2, console2, files2, anim) {
     return {
       anim,
       workspace: windows2.ws,
@@ -2634,8 +2657,8 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       setTheme: (m) => app2.setTheme(m),
       getApp: (k) => app2.get(k),
       setApp: (k, v) => app2.set(k, v),
-      clearLog: () => console.clear(),
-      saveLog: async () => await saveText("Curves-log.txt", console.text()) ?? "Saved Curves-log.txt",
+      clearLog: () => console2.clear(),
+      saveLog: async () => await saveText("Curves-log.txt", console2.text()) ?? "Saved Curves-log.txt",
       openFile: () => files2.open(false),
       saveFile: () => files2.save(),
       saveAll: () => files2.saveAll(),
@@ -2889,7 +2912,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     g.stroke();
     return c2.toDataURL("image/png");
   }
-  async function setupDesktop(console, app2) {
+  async function setupDesktop(console2, app2) {
     const api3 = window.claude;
     if (!api3 || typeof api3.use !== "function") return;
     let desktop = null;
@@ -2906,7 +2929,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         // only Cmd+1 to Cmd+9; Cmd+Q is not offered, the app has no Quit
         ...e.accel ? { accelerator: `CmdOrCtrl+${e.accel}` } : {},
         ...e.check ? { type: "checkbox", checked: app2.get(e.check) } : {},
-        click: () => void console.exec(e.line)
+        click: () => void console2.exec(e.line)
       }));
       return [
         { label: "File", submenu: group("File") },
@@ -2915,7 +2938,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         { label: "Window", submenu: group("Window") }
       ];
     };
-    const apply = () => menu.setApplicationMenu(template()).catch((e) => console.print(`Menu: ${e.message}`, "inf"));
+    const apply = () => menu.setApplicationMenu(template()).catch((e) => console2.print(`Menu: ${e.message}`, "inf"));
     await apply();
     app2.onChange(() => void apply());
     try {
@@ -3182,7 +3205,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       if (any) this.raf = requestAnimationFrame((t) => this.tick(t));
     }
   };
-  function setupAnimationPanel(panel, anim, manager2) {
+  function setupAnimationPanel(panel, anim, manager2, app2) {
     const factor2 = h("select", { title: "Factor of the current curve" });
     const num2 = (v, title) => h("input", { type: "number", step: "any", class: "num", value: String(v), title });
     const from = num2(-5, "Start value");
@@ -3241,10 +3264,17 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         const p = factorsOf(c2.definition)[0];
         if (p && !factor2.value) factor2.value = p.name;
         const pd = factorsOf(c2.definition).find((x) => x.name === factor2.value);
-        if (pd) {
+        const d = app2.anim;
+        const fits = !pd || (pd.min === void 0 || d.from >= pd.min && d.to >= pd.min) && (pd.max === void 0 || d.from <= pd.max && d.to <= pd.max);
+        if (fits) {
+          from.value = String(d.from);
+          to.value = String(d.to);
+        } else if (pd) {
           from.value = String(Math.max(pd.min ?? -5, -5));
           to.value = String(Math.min(pd.max ?? 5, 5));
         }
+        seconds.value = String(d.seconds);
+        mode.value = d.mode;
         say(`Animates a factor of ${c2.name}.`);
       }
     }
@@ -3253,7 +3283,20 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       if (!e || e.curveId !== manager2.currentCurve?.id) return;
       attempt(() => anim.update(factor2.value, Number(from.value), Number(to.value), Number(seconds.value), mode.value));
     };
-    for (const el of [from, to, seconds]) el.addEventListener("input", live);
+    const remember = () => {
+      const f = Number(from.value);
+      const t = Number(to.value);
+      const sec = Number(seconds.value);
+      const part = { mode: mode.value };
+      if (from.value.trim() !== "" && to.value.trim() !== "" && Number.isFinite(f) && Number.isFinite(t) && f !== t) Object.assign(part, { from: f, to: t });
+      if (seconds.value.trim() !== "" && sec >= 0.1 && sec <= 600) part.seconds = sec;
+      app2.setAnim(part);
+    };
+    for (const el of [from, to, seconds]) {
+      el.addEventListener("input", remember);
+      el.addEventListener("input", live);
+    }
+    mode.addEventListener("change", remember);
     mode.addEventListener("change", live);
     factor2.addEventListener("change", () => {
       const c2 = manager2.currentCurve;
@@ -3262,6 +3305,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         from.value = String(Math.max(pd.min ?? -5, -5));
         to.value = String(Math.min(pd.max ?? 5, 5));
       }
+      remember();
       live();
     });
     const field = (label, el) => h("div", { class: "field" }, h("label", {}, label), el);
@@ -4302,24 +4346,38 @@ ${" ".repeat(pos)}^`)
     timer;
     pending = null;
     writing = Promise.resolve();
-    /** Reads the saved settings. Saving only starts after this has finished. */
+    /** The database could not be read: it is not overwritten with defaults, the next successful read decides. */
+    dbReadable = true;
+    /** The last write to the database failed (or the browser copy is newer): write again with the next save. */
+    dbStale = false;
+    /** Reads the saved settings: the newer one of the database copy and the browser copy wins.
+     *  Saving only starts after this has finished. */
     async load() {
-      let result = null;
+      let fromDb = null;
+      let fromLocal = null;
       this.doc = await privateDoc("settings");
       if (this.doc) {
         const snap = await withTimeout(this.doc.get(), TIMEOUT_MS);
-        if (snap && snap.exists) result = parseSettings(snap.data());
+        if (snap === null) this.dbReadable = false;
+        else if (snap.exists) fromDb = parseSettings(snap.data());
       }
-      if (!result) {
-        try {
-          const raw = localStorage.getItem(LS_KEY);
-          if (raw) result = parseSettings(JSON.parse(raw));
-        } catch {
-        }
+      try {
+        const raw = localStorage.getItem(LS_KEY);
+        if (raw) fromLocal = parseSettings(JSON.parse(raw));
+      } catch {
+      }
+      let result = fromDb ?? fromLocal;
+      if (fromDb && fromLocal && (fromLocal.savedAt ?? 0) > (fromDb.savedAt ?? 0)) {
+        result = fromLocal;
+        this.dbStale = true;
       }
       this.loaded = true;
-      if (result) this.lastSaved = JSON.stringify(result);
+      if (result) this.lastSaved = this.json(result);
       return result;
+    }
+    json(s) {
+      const { savedAt: _ignored, ...rest } = s;
+      return JSON.stringify(rest);
     }
     /** Saves after a short pause, only when something changed. */
     save(s) {
@@ -4333,16 +4391,21 @@ ${" ".repeat(pos)}^`)
       const s = this.pending;
       this.pending = null;
       if (!s || !this.loaded) return;
-      const json = JSON.stringify(s);
-      if (json === this.lastSaved) return;
+      const json = this.json(s);
+      if (json === this.lastSaved && !this.dbStale) return;
       this.lastSaved = json;
+      const stamped = { ...s, savedAt: Date.now() };
       try {
-        localStorage.setItem(LS_KEY, json);
+        localStorage.setItem(LS_KEY, JSON.stringify(stamped));
       } catch {
       }
       const doc = this.doc;
-      if (doc) {
-        this.writing = this.writing.then(() => doc.set(s)).catch(() => void 0);
+      if (doc && this.dbReadable) {
+        this.dbStale = false;
+        this.writing = this.writing.then(() => doc.set(stamped)).catch((e) => {
+          this.dbStale = true;
+          console.warn("Curves: saving the settings failed", e);
+        });
       }
     }
   };
@@ -5043,7 +5106,7 @@ ${" ".repeat(pos)}^`)
   var cons = setupConsole(host.get("console"));
   setupAnalysisPanel(host.get("analysis"), manager, stage, active.onSwitch);
   var animUi = new AnimationUi(ws);
-  setupAnimationPanel(host.get("animation"), animUi, manager);
+  setupAnimationPanel(host.get("animation"), animUi, manager, app);
   var env = createEnv(windows, host, app, cons, files, animUi.control);
   cons.setEnv(env);
   var resetAll = () => void cons.exec("reset.all");
@@ -5075,7 +5138,7 @@ ${" ".repeat(pos)}^`)
   host.get("control").show();
   void store.load().then((s) => {
     const settings = s ?? defaultSettings();
-    app.load(settings.app.modern, settings.app.restore, settings.app.theme);
+    app.load(settings.app.modern, settings.app.restore, settings.app.theme, settings.app.anim);
     host.applyLayout(settings.layout);
     host.get("control").show();
     if (settings.app.restore && settings.workspace) windows.applyWorkspace(settings.workspace);

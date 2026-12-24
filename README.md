@@ -95,3 +95,5 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-24 | Own formula curves are editable (panel field, `curve.formula`), 129 tests |
 | 2026-12-24 | Animation settings changed in the panel apply at once to a running animation, 130 tests |
 | 2026-12-24 | Dragging panels and windows can no longer get stuck (also after Arrange), curve list is not rebuilt per animation frame |
+| 2026-12-24 | Animation mode, speed and range are saved with the app settings, 131 tests |
+| 2026-12-24 | Settings store: newer copy wins, failed writes are repeated, unreadable database is not overwritten (Restore on start was getting lost), 132 tests |

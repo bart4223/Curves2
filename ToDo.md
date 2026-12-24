@@ -100,6 +100,7 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Core: `Animator` (factor, range, seconds, loop / ping-pong / once, step), checks, tests
 - [x] One animation per graph window, shared ticker that runs only while something plays, time jumps capped
 - [x] Animation panel (factor, from, to, seconds, mode, Play / Pause / Stop / Step), Animate button in Control
+- [x] Mode, speed and range of the panel are remembered between visits (app settings, no Restore on start needed)
 - [x] Changes in the panel apply at once to a running animation (progress and play state are kept)
 - [x] Console: `anim.start`, `anim.play`, `anim.pause`, `anim.stop`, `anim.step`, `anim.status`; View menu entry
 
@@ -115,6 +116,11 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] The Curve panel shows the expression of an own formula curve; Enter or leaving the field applies it, wrong text is marked with its position
 - [x] Factors with the same letter keep their value, new letters start at their default
 - [x] Console: `curve.formula <curve> <expression>`
+
+### Fix – settings are not lost  (done, waiting for test)
+
+- [x] The newer copy (database or browser) wins at the start; a failed database write is repeated with the next save
+- [x] An unreadable database is never overwritten with defaults
 
 ### 6d – History and compare  (open)
 

@@ -96,6 +96,17 @@ async def run(scheme):
         await pg.fill(P + " input >> nth=0", "-2")
         await pg.click(P + " button:text-is('Stop')")
 
+        # the values are remembered in the settings (here: the fake db)
+        await pg.click(P + " button:text-is('Stop')")
+        await pg.select_option(P + " select >> nth=1", "pingpong")
+        await pg.fill(P + " input >> nth=2", "7")
+        await pg.wait_for_timeout(900)
+        saved = await ev("window.__curves.app.snapshot().anim")
+        ok(saved["mode"] == "pingpong" and saved["seconds"] == 7, S + f"mode and speed are kept in the app settings {saved}")
+        await pg.select_option(P + " select >> nth=1", "loop")
+        await pg.fill(P + " input >> nth=2", "4")
+        await pg.fill(P + " input >> nth=0", "-2"); await pg.fill(P + " input >> nth=1", "2")
+
         # switching the current curve while an animation runs
         await pg.click(P + " button:text-is('Stop')")
         await pg.click(P + " button.primary")

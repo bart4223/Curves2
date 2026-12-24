@@ -50,7 +50,7 @@ const files = createFileActions(windows, manager, editor);
 const cons = setupConsole(host.get("console"));
 setupAnalysisPanel(host.get("analysis"), manager, stage, active.onSwitch);
 const animUi = new AnimationUi(ws);
-setupAnimationPanel(host.get("animation"), animUi, manager);
+setupAnimationPanel(host.get("animation"), animUi, manager, app);
 const env = createEnv(windows, host, app, cons, files, animUi.control);
 cons.setEnv(env);
 const resetAll = () => void cons.exec("reset.all");
@@ -88,7 +88,7 @@ document.addEventListener("visibilitychange", () => {
 host.get("control").show();
 void store.load().then((s) => {
   const settings = s ?? defaultSettings();
-  app.load(settings.app.modern, settings.app.restore, settings.app.theme);
+  app.load(settings.app.modern, settings.app.restore, settings.app.theme, settings.app.anim);
   host.applyLayout(settings.layout);
   host.get("control").show();
   // fresh start (one window, Parabola and Line) unless "Restore on start" is on

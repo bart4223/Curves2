@@ -56,26 +56,41 @@ export class SettingsStore {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pending: Settings | null = null;
   private writing: Promise<void> = Promise.resolve();
+  /** The database could not be read: it is not overwritten with defaults, the next successful read decides. */
+  private dbReadable = true;
+  /** The last write to the database failed (or the browser copy is newer): write again with the next save. */
+  private dbStale = false;
 
-  /** Reads the saved settings. Saving only starts after this has finished. */
+  /** Reads the saved settings: the newer one of the database copy and the browser copy wins.
+   *  Saving only starts after this has finished. */
   async load(): Promise<Settings | null> {
-    let result: Settings | null = null;
+    let fromDb: Settings | null = null;
+    let fromLocal: Settings | null = null;
     this.doc = await privateDoc("settings");
     if (this.doc) {
       const snap = await withTimeout(this.doc.get(), TIMEOUT_MS);
-      if (snap && snap.exists) result = parseSettings(snap.data());
+      if (snap === null) this.dbReadable = false;
+      else if (snap.exists) fromDb = parseSettings(snap.data());
     }
-    if (!result) {
-      try {
-        const raw = localStorage.getItem(LS_KEY);
-        if (raw) result = parseSettings(JSON.parse(raw));
-      } catch {
-        /* storage missing or damaged: start fresh */
-      }
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) fromLocal = parseSettings(JSON.parse(raw));
+    } catch {
+      /* storage missing or damaged: ignore */
+    }
+    let result = fromDb ?? fromLocal;
+    if (fromDb && fromLocal && (fromLocal.savedAt ?? 0) > (fromDb.savedAt ?? 0)) {
+      result = fromLocal; // a write to the database was lost earlier
+      this.dbStale = true;
     }
     this.loaded = true;
-    if (result) this.lastSaved = JSON.stringify(result);
+    if (result) this.lastSaved = this.json(result);
     return result;
+  }
+
+  private json(s: Settings): string {
+    const { savedAt: _ignored, ...rest } = s;
+    return JSON.stringify(rest);
   }
 
   /** Saves after a short pause, only when something changed. */
@@ -91,17 +106,24 @@ export class SettingsStore {
     const s = this.pending;
     this.pending = null;
     if (!s || !this.loaded) return;
-    const json = JSON.stringify(s);
-    if (json === this.lastSaved) return;
+    const json = this.json(s);
+    if (json === this.lastSaved && !this.dbStale) return;
     this.lastSaved = json;
+    const stamped = { ...s, savedAt: Date.now() };
     try {
-      localStorage.setItem(LS_KEY, json);
+      localStorage.setItem(LS_KEY, JSON.stringify(stamped));
     } catch {
       /* ignore */
     }
     const doc = this.doc;
-    if (doc) {
-      this.writing = this.writing.then(() => doc.set(s as unknown as Record<string, unknown>)).catch(() => undefined);
+    if (doc && this.dbReadable) {
+      this.dbStale = false;
+      this.writing = this.writing
+        .then(() => doc.set(stamped as unknown as Record<string, unknown>))
+        .catch((e) => {
+          this.dbStale = true; // try again with the next save, the browser copy is newer until then
+          console.warn("Curves: saving the settings failed", e);
+        });
     }
   }
 }

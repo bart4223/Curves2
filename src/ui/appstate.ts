@@ -1,13 +1,15 @@
 // App wide switches that are remembered: colour scheme, Modern look and Restore on start.
-import type { ThemeMode } from "../core/index.ts";
+import type { AnimDefaults, ThemeMode } from "../core/index.ts";
+import { defaultAnim } from "../core/index.ts";
 import { applyTheme } from "./theme.ts";
 
-export type AppKey = "modern" | "restore" | "theme";
+export type AppKey = "modern" | "restore" | "theme" | "anim";
 
 export class AppState {
   theme: ThemeMode = "auto";
   modern = false;
   restore = false;
+  anim: AnimDefaults = defaultAnim();
   private listeners: Array<(key: AppKey) => void> = [];
 
   get(key: "modern" | "restore"): boolean {
@@ -21,6 +23,14 @@ export class AppState {
     this.listeners.forEach((l) => l("theme"));
   }
 
+  /** Remembers the values of the Animation panel. */
+  setAnim(part: Partial<AnimDefaults>): void {
+    const next = { ...this.anim, ...part };
+    if (JSON.stringify(next) === JSON.stringify(this.anim)) return;
+    this.anim = next;
+    this.listeners.forEach((l) => l("anim"));
+  }
+
   set(key: "modern" | "restore", value: boolean): void {
     if (this[key] === value) return;
     this[key] = value;
@@ -29,8 +39,9 @@ export class AppState {
   }
 
   /** Sets both without telling the listeners about a change to save (used when loading). */
-  load(modern: boolean, restore: boolean, theme: ThemeMode): void {
+  load(modern: boolean, restore: boolean, theme: ThemeMode, anim: AnimDefaults = defaultAnim()): void {
     this.theme = theme;
+    this.anim = { ...anim };
     applyTheme(theme);
     this.modern = modern;
     this.restore = restore;
@@ -42,8 +53,8 @@ export class AppState {
     this.listeners.push(cb);
   }
 
-  snapshot(): { theme: ThemeMode; modern: boolean; restore: boolean } {
-    return { theme: this.theme, modern: this.modern, restore: this.restore };
+  snapshot(): { theme: ThemeMode; modern: boolean; restore: boolean; anim: AnimDefaults } {
+    return { theme: this.theme, modern: this.modern, restore: this.restore, anim: { ...this.anim } };
   }
 
   private applyLook(): void {
