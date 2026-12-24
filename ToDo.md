@@ -111,24 +111,24 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Analysis panel with switches and a list of roots and extrema of the visible part; Analyze button in Control; View menu entry
 - [x] Console: `analysis.roots|extrema|derivative|tangent [on|off]`, `analysis.list`, `analysis.at <x>`
 
-### 6a+ – Edit own formulas  (done, waiting for test)
+### 6a+ – Edit own formulas  (done, tested)
 
 - [x] The Curve panel shows the expression of an own formula curve; Enter or leaving the field applies it, wrong text is marked with its position
 - [x] Factors with the same letter keep their value, new letters start at their default
 - [x] Console: `curve.formula <curve> <expression>`
 
-### Fix – settings are not lost  (done, waiting for test)
+### Fix – settings are not lost  (done, tested)
 
 - [x] The newer copy (database or browser) wins at the start; a failed database write is repeated with the next save
 - [x] An unreadable database is never overwritten with defaults
 
-### 6d – History and compare  (done, waiting for test)
+### 6d – History and compare  (done, tested)
 
 - [x] Step back / forward for factor changes (`FactorHistory`, buttons Undo / Redo, Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, `history.undo|redo [count]`, Window menu); quick changes of one factor merge into one step, animation frames are not recorded
 - [x] Compare two curves: "Compare with" in the Analysis panel / `analysis.compare [curve]`, difference curve (dotted), intersections (crosses and list)
 - [x] Browser check `tools/check_phase6d.py`; the settings check is served over http (file:// lost localStorage on reload now and then)
 
-## Phase 7 – Wiki  (done, waiting for test)
+## Phase 7 – Wiki  (done, tested)
 
 - [x] One short GIF per phase in `wiki/` (`phase1.gif` … `phase6d.gif`, 640x480, 48 colours, one shared palette per GIF, shot at a 4:3 viewport of 800x600), dark mode and Modern look
 - [x] `wiki/wiki.md` with English headings (`## Phase 1 – Core` ...) and picture links
