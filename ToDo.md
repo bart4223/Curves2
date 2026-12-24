@@ -134,3 +134,52 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] `wiki/wiki.md` with English headings (`## Phase 1 – Core` ...) and picture links
 - [x] `tools/make_gifs.py` kept in the project (`npm run gifs`)
 - [x] Frozen clock (Playwright clock, time moves only in steps), simulated `window.claude` services (empty database, no samples of a real user); repeated runs give the same pictures, only the animation GIF can differ in single frames
+
+## Phase 8 – Ideas  (open, nothing started)
+
+Each part is delivered and tested on its own and starts only on Bart4223's go. Order from small to large; it can be changed.
+
+### 8a – Export as picture  (open)
+
+- [ ] Core: render the visible part of a window to a plain drawing list (grid, axes, curves, analysis overlays) so PNG and SVG share one source
+- [ ] PNG export of the active window (current size, optionally 2x), through the `downloads` capability
+- [ ] SVG export (lines as paths, text as text, colours of the current scheme, option light/dark independent of the screen)
+- [ ] Console `file.png [scale]` and `file.svg`, buttons in the Control panel, Mac menu entries (File)
+- [ ] Tests (drawing list, SVG text), browser check (file is produced, size and content plausible), help, README
+
+### 8b – Settings export and import  (open)
+
+- [ ] Core: settings file format `curves-settings` (version, app settings, layout, optional workspace), check with messages like the other file formats
+- [ ] Console `settings.save` and `settings.open`, buttons in Props or Control, Mac menu entries
+- [ ] Import asks what to take over (app settings only, layout, workspace) and never overwrites unreadable data silently
+- [ ] Tests (round trip, wrong version, damaged file), browser check, README (browser file and Mac app keep separate storage, this is the bridge)
+
+### 8c – Area under a curve  (open)
+
+- [ ] Core: numeric integral between two limits (adaptive Simpson), poles and gaps reported instead of a wrong number, tests against known integrals
+- [ ] Switch "Area" in the Analysis panel with limits `from` / `to` (fields, defaults to the visible part), hatching between curve and x axis, positive and negative parts in two shades
+- [ ] Value shown in the panel and in the window, console `analysis.area <from> <to>` and `analysis.integral on|off`
+- [ ] Between two curves (area between current and compare curve) as an option
+- [ ] Browser check (light and dark), help, README
+
+### 8d – Several animations at once  (open)
+
+- [ ] Core: `Animator` set per window (list of factor animations), each with own range, time and mode, tests
+- [ ] Animation panel: list of running animations with add / remove, Play / Pause / Stop for all or one; old single mode stays the default view
+- [ ] Console: `anim.start` can be called repeatedly for different factors or curves, `anim.status` lists all, `anim.stop [factor]`
+- [ ] History: frames still not recorded; saved animation defaults stay compatible with old settings
+- [ ] Browser check (two factors of one curve, factors of two curves), help, README
+
+### 8e – Polar and parametric curves  (open, largest part, itself in steps)
+
+- [ ] 8e1 Core: parameter `t` with range (default 0 to 2π) as a new kind of parameter, evaluator for pairs (x(t), y(t)), sampling by arc length so corners and fast parts stay smooth, tests
+- [ ] 8e2 Families: circle, ellipse, Lissajous, spiral, cardioid; polar `r(θ)` converted to the same form; definition areas for `t`
+- [ ] 8e3 Own formulas: `x=...; y=...` and `r=...` in the safe parser (extra letters become factors as before), editable afterwards, files and console (`curve.add "param:cos(t);sin(t)"`)
+- [ ] 8e4 Panels: Add and Curve panels show t range and both formulas, sliders for factors, JSON editor and file format (version bump, old files still open)
+- [ ] 8e5 What does not apply to them: analysis (roots, extrema, derivative as dy/dx) either supported or switched off with a clear message; animation of factors works
+- [ ] 8e6 Samples (circle, Lissajous, spiral), browser check, help, README
+
+### 8f – Wiki after publishing  (open)
+
+- [ ] Upload the pictures to the GitHub wiki and change the links in `wiki/wiki.md` (relative links of the repository or raw URLs, your choice)
+- [ ] New GIFs for 8a–8e in `tools/make_gifs.py` and new sections in `wiki/wiki.md`
