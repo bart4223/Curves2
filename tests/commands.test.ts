@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { menuEntries, startWorkspace, checkWorkspaceValue, Workspace, applyTab, commands, complete, findCommand, helpText, parseLine, runLine, runScript, scan, suggestion, usage } from "../src/core/index.ts";
-import type { CommandEnv, GridData } from "../src/core/index.ts";
+import { defaultAnalysis, menuEntries, startWorkspace, checkWorkspaceValue, Workspace, applyTab, commands, complete, findCommand, helpText, parseLine, runLine, runScript, scan, suggestion, usage } from "../src/core/index.ts";
+import type { AnalysisOptions, CommandEnv, GridData } from "../src/core/index.ts";
 
 function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]; app: Record<string, boolean>; seq: number[]; animLog: string[]; theme: { mode: "auto" | "light" | "dark"; system: boolean } } {
   const ws = new Workspace();
@@ -10,9 +10,12 @@ function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]
   const app: Record<string, boolean> = { modern: false, restore: false };
   const seq = [0.5];
   const animLog: string[] = [];
+  const analysisState = new Map<string, AnalysisOptions>();
   const theme = { mode: "auto" as "auto" | "light" | "dark", system: false };
   return {
     animLog,
+    getAnalysis: (w) => analysisState.get(w.id) ?? defaultAnalysis(),
+    setAnalysis: (w, k, on) => void analysisState.set(w.id, { ...(analysisState.get(w.id) ?? defaultAnalysis()), [k]: on }),
     anim: {
       start: (f, a, b, sec, m) => (animLog.push(`start ${f} ${a} ${b} ${sec} ${m}`), "started"),
       play: () => (animLog.push("play"), "playing"),
@@ -294,4 +297,24 @@ test("anim commands pass numbers and modes on, and check them", async () => {
   await assert.rejects(runLine(env, "anim.start a x 2"), /number/);
   assert.deepEqual(complete(env, "anim.start a 0 1 2 ").candidates, ["loop", "pingpong", "once"]);
   assert.ok(commands.some((c) => c.name === "anim.start"));
+});
+
+test("analysis commands", async () => {
+  const env = makeEnv();
+  const run = (l: string) => runLine(env, l);
+  assert.match(String(await run("curve.add poly2 P")), /./);
+  const m = env.workspace.active.manager;
+  m.setCurveParam(m.currentCurve!, "a", 1);
+  m.setCurveParam(m.currentCurve!, "b", 0);
+  m.setCurveParam(m.currentCurve!, "c", -4);
+  assert.equal(await run("analysis.roots on"), "roots on");
+  assert.equal(await run("analysis.roots"), "roots off");
+  assert.equal(await run("analysis.tangent on"), "tangent on");
+  assert.equal(env.getAnalysis(env.workspace.active).tangent, true);
+  const list = String(await run("analysis.list"));
+  assert.match(list, /roots: -2, 2/);
+  assert.match(list, /min at 0 \/ -4/);
+  assert.match(String(await run("analysis.at 3")), /y = 5, slope 6, tangent y = 6·x − 13/);
+  await assert.rejects(() => run("analysis.at x"), /must be a number/);
+  assert.ok(findCommand("analysis.derivative"));
 });

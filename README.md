@@ -57,6 +57,7 @@ tools/check_phase4.py  browser check (several windows)
 tools/check_phase5.py  browser check (console, commands, modern look, restore, Mac menu)
 tools/check_phase6.py  browser check (more families, own formula)
 tools/check_phase6b.py browser check (animation)
+tools/check_phase6c.py browser check (analysis)
 tools/make_gifs.py
 ```
 
@@ -90,3 +91,4 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-22 | Command table, console with Tab completion and scripts, Modern look, Restore on start, Reset all, Mac menu and Dock icon, `app.dark`, docked control panel and console, Arrange, 100 tests (Phase 5) |
 | 2026-12-23 | Six more curve families, own formulas with a safe parser, three samples, 110 tests (Phase 6a) |
 | 2026-12-23 | Animation of factors: panel, console commands, one animation per window, 117 tests (Phase 6b) |
+| 2026-12-23 | Analysis: roots, extrema, derivative, tangent at the mouse, panel and console commands, ResizeObserver fix, 127 tests (Phase 6c) |

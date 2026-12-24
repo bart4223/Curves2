@@ -2,7 +2,8 @@
 import { observeResize } from "./dom.ts";
 import { isDark } from "./theme.ts";
 import type { Curve, CurveManager } from "../core/index.ts";
-import { axisTicks, formatTick, positionDecimals, resolveColor, sampleCurve } from "../core/index.ts";
+import type { AnalysisKey, AnalysisOptions, Extremum } from "../core/index.ts";
+import { axisTicks, defaultAnalysis, derivativeCurve, extremaOfCurve, formatTick, positionDecimals, resolveColor, rootsOfCurve, sampleCurve, tangentAt } from "../core/index.ts";
 
 interface Theme {
   dark: boolean;
@@ -22,6 +23,9 @@ export interface Stage {
   getGrid(): { show: boolean; alt: boolean };
   setGrid(show: boolean, alt: boolean): void;
   onGridChange(cb: () => void): void;
+  getAnalysis(): AnalysisOptions;
+  setAnalysis(key: AnalysisKey, on: boolean): void;
+  onAnalysisChange(cb: () => void): void;
 }
 
 function readTheme(): Theme {
@@ -50,6 +54,9 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
   let preview: Curve | null = null;
   const grid = { show: true, alt: false };
   const gridListeners: Array<() => void> = [];
+  const analysis = defaultAnalysis();
+  const analysisListeners: Array<() => void> = [];
+  let marks: { key: string; roots: number[]; extrema: Extremum[] } | null = null;
 
   // ---- ticker: draws only what is dirty, once per frame, and sleeps otherwise ----
   const dirty = { grid: true, curves: true, top: true };
@@ -228,6 +235,55 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
       strokeCurve(ctx, preview);
       ctx.setLineDash([]);
     }
+    drawAnalysis(ctx);
+  }
+
+  /** Derivative (dashed), roots (rings on the x axis) and extrema (diamonds) of the current curve. */
+  function drawAnalysis(ctx: CanvasRenderingContext2D): void {
+    const c = manager.currentCurve;
+    if (!c || !(analysis.derivative || analysis.roots || analysis.extrema)) return;
+    const view = manager.view;
+    const col = resolveColor(c.color, theme.dark);
+    if (analysis.derivative) {
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = Math.max(1.5, c.lineSize);
+      ctx.setLineDash([7, 5]);
+      strokeCurve(ctx, derivativeCurve(c));
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+    if (analysis.roots || analysis.extrema) {
+      const key = `${c.id}|${c.formula}|${JSON.stringify(c.params)}|${JSON.stringify(c.areas)}|${view.xMin}|${view.xMax}`;
+      if (!marks || marks.key !== key) {
+        marks = { key, roots: rootsOfCurve(c, view.xMin, view.xMax), extrema: extremaOfCurve(c, view.xMin, view.xMax) };
+      }
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = col;
+      if (analysis.roots) {
+        ctx.fillStyle = theme.bg;
+        for (const r of marks.roots) {
+          const p = view.toPixel(r, 0);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      if (analysis.extrema) {
+        ctx.fillStyle = col;
+        for (const e of marks.extrema) {
+          const p = view.toPixel(e.x, e.y);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - 6);
+          ctx.lineTo(p.x + 6, p.y);
+          ctx.lineTo(p.x, p.y + 6);
+          ctx.lineTo(p.x - 6, p.y);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
   }
 
   // ---- top layer: mouse position, zoom info, hint ----
@@ -255,6 +311,29 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
       const u = view.toUnit(mouse.x, mouse.y);
       const d = positionDecimals(ppu);
       pill(`Position ${u.x.toFixed(d)} / ${u.y.toFixed(d)}`, true, h - 19);
+    }
+    const cur = manager.currentCurve;
+    if (analysis.tangent && cur && mouse) {
+      const u = view.toUnit(mouse.x, mouse.y);
+      const t = tangentAt((x) => cur.valueAt(x), u.x);
+      if (t) {
+        const col = resolveColor(cur.color, theme.dark);
+        const a = view.toPixel(view.xMin, t.y + t.slope * (view.xMin - t.x));
+        const b = view.toPixel(view.xMax, t.y + t.slope * (view.xMax - t.x));
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        const p = view.toPixel(t.x, t.y);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        const d = positionDecimals(ppu);
+        pill(`x ${t.x.toFixed(d)}  ·  y ${t.y.toFixed(d)}  ·  slope ${Number(t.slope.toPrecision(4))}`, true, h - 45);
+      }
     }
     if (manager.all.length === 0 && !preview) {
       ctx.fillStyle = theme.textDim;
@@ -323,6 +402,7 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
     curveChanged: () => invalidate({ curves: true }),
     curveRemoved: () => invalidate({ curves: true, top: true }),
     viewChanged: () => invalidate(),
+    currentCurveChanged: () => invalidate({ curves: true, top: true }),
   });
   const retheme = () => {
     theme = readTheme();
@@ -348,5 +428,13 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
       for (const cb of gridListeners) cb();
     },
     onGridChange: (cb) => gridListeners.push(cb),
+    getAnalysis: () => ({ ...analysis }),
+    setAnalysis(key, on) {
+      if (analysis[key] === on) return;
+      analysis[key] = on;
+      invalidate({ curves: true, top: true });
+      for (const cb of analysisListeners) cb();
+    },
+    onAnalysisChange: (cb) => analysisListeners.push(cb),
   };
 }

@@ -8,6 +8,8 @@ import { dataToAreas, parseAreasText } from "./files.ts";
 import type { CurveManager } from "./manager.ts";
 import { isValidColor, palette } from "./palette.ts";
 import { SCALE_PRESETS } from "./view.ts";
+import type { AnalysisKey, AnalysisOptions } from "./analysis.ts";
+import { ANALYSIS_KEYS, clean, extremaOfCurve, rootsOfCurve, tangentAt, tangentEquation } from "./analysis.ts";
 import type { AnimMode } from "./animation.ts";
 import { ANIM_MODES } from "./animation.ts";
 import type { WindowEntry, Workspace } from "./workspace.ts";
@@ -33,6 +35,8 @@ export interface CommandEnv {
   workspace: Workspace;
   getGrid(w: WindowEntry): GridData;
   setGrid(w: WindowEntry, g: GridData): void;
+  getAnalysis(w: WindowEntry): AnalysisOptions;
+  setAnalysis(w: WindowEntry, key: AnalysisKey, on: boolean): void;
   resetAll(): void;
   arrangeWindows(): void;
   panelNames(): string[];
@@ -475,6 +479,52 @@ export const commands: Command[] = [
       return `alternate grid colour ${alt ? "on" : "off"}`;
     },
   },
+  // ----- analysis -----
+  ...ANALYSIS_KEYS.map((key): Command => ({
+    name: `analysis.${key}`,
+    params: [P.onoff],
+    description: {
+      roots: "Mark the roots of the current curve in the active window.",
+      extrema: "Mark the minima and maxima of the current curve in the active window.",
+      derivative: "Draw the derivative of the current curve (dashed).",
+      tangent: "Draw the tangent of the current curve at the mouse position.",
+    }[key],
+    run: (env, a) => {
+      const w = env.workspace.active;
+      const on = onoff(a[0], env.getAnalysis(w)[key]);
+      env.setAnalysis(w, key, on);
+      return `${key} ${on ? "on" : "off"}`;
+    },
+  })),
+  {
+    name: "analysis.list",
+    params: [],
+    description: "List roots and extrema of the current curve in the visible part.",
+    run: (env) => {
+      const m = mgr(env);
+      const c = m.currentCurve;
+      if (!c) throw new CommandError("there is no current curve");
+      const roots = rootsOfCurve(c, m.view.xMin, m.view.xMax);
+      const ext = extremaOfCurve(c, m.view.xMin, m.view.xMax);
+      const lines = [`${c.name}, x from ${fmt(m.view.xMin)} to ${fmt(m.view.xMax)}`];
+      lines.push(roots.length ? `roots: ${roots.map((r) => fmt(clean(r))).join(", ")}` : "roots: none");
+      lines.push(ext.length ? `extrema: ${ext.map((e) => `${e.kind} at ${fmt(clean(e.x))} / ${fmt(clean(e.y))}`).join("; ")}` : "extrema: none");
+      return lines.join("\n");
+    },
+  },
+  {
+    name: "analysis.at",
+    params: [{ name: "x", kind: "number", description: "position on the x axis" }],
+    description: "Value, slope and tangent of the current curve at x.",
+    run: (env, a) => {
+      const c = mgr(env).currentCurve;
+      if (!c) throw new CommandError("there is no current curve");
+      const x = num(a[0], "x");
+      const t = tangentAt((v) => c.valueAt(v), x);
+      if (!t) throw new CommandError(`${c.name} has no value or slope at x = ${fmt(x)}`);
+      return `${c.name} at x = ${fmt(x)}: y = ${fmt(t.y)}, slope ${fmt(t.slope)}, tangent ${tangentEquation(t)}`;
+    },
+  },
   // ----- files, samples, panels, app -----
   {
     name: "file.open",
@@ -837,6 +887,7 @@ export function menuEntries(): MenuEntry[] {
     { group: "View", label: "Console", line: "panel.toggle console", accel: "5" },
     { group: "View", label: "Help", line: "panel.toggle help", accel: "6" },
     { group: "View", label: "Animation", line: "panel.toggle animation" },
+    { group: "View", label: "Analysis", line: "panel.toggle analysis" },
     { group: "View", label: "Toggle Dark Mode", line: "app.dark toggle" },
     { group: "View", label: "Modern Look", line: "app.modern", check: "modern" },
     { group: "View", label: "Restore on Start", line: "app.restore", check: "restore" },

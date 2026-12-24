@@ -95,16 +95,19 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Own formula: safe expression parser (no `eval`), live check with error position, letters other than x and e become factors with sliders
 - [x] Own formulas in files (`formula:<expression>`), console (`curve.add "formula:a*sin(b*x)"`), three new samples
 
-### 6b – Animation  (done, waiting for test)
+### 6b – Animation  (done, tested)
 
 - [x] Core: `Animator` (factor, range, seconds, loop / ping-pong / once, step), checks, tests
 - [x] One animation per graph window, shared ticker that runs only while something plays, time jumps capped
 - [x] Animation panel (factor, from, to, seconds, mode, Play / Pause / Stop / Step), Animate button in Control
 - [x] Console: `anim.start`, `anim.play`, `anim.pause`, `anim.stop`, `anim.step`, `anim.status`; View menu entry
 
-### 6c – Analysis  (open)
+### 6c – Analysis  (done, waiting for test)
 
-- [ ] Roots, extrema, derivative, tangent at the mouse position
+- [x] Core `analysis.ts`: roots (sign changes and touching points, poles are no roots), extrema, derivative (five point formula), tangent, tests
+- [x] Per window switches: roots (rings), extrema (diamonds), derivative (dashed), tangent at the mouse position with a readout
+- [x] Analysis panel with switches and a list of roots and extrema of the visible part; Analyze button in Control; View menu entry
+- [x] Console: `analysis.roots|extrema|derivative|tangent [on|off]`, `analysis.list`, `analysis.at <x>`
 
 ### 6d – History and compare  (open)
 

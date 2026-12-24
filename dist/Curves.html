@@ -64,6 +64,7 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .panel button { cursor: pointer; }
 .panel button:hover:not(:disabled) { background: var(--btn-hover); }
 .panel button:disabled { opacity: .45; cursor: default; }
+.analysis-out { margin: 4px 0 0; font: 12px ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; color: var(--ink); max-height: 300px; overflow: auto; }
 .panel button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.12); }
 .field > input[type=number] { flex: 1 1 auto; min-width: 0; }
 .panel button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -426,16 +427,16 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     let template = body;
     const slots = tokens.filter((t) => t.kind === "var" && t.text !== "x").sort((p, q) => q.pos - p.pos);
     for (const t of slots) template = template.slice(0, t.pos - offset) + `{${t.text}}` + template.slice(t.pos - offset + 1);
-    const clean = normalizeFormula(text);
+    const clean2 = normalizeFormula(text);
     const params = [
       { name: "x", kind: "x", description: "independent variable" },
       { name: "y", kind: "y", description: "function value" },
       ...names.map((n) => ({ name: n, kind: "factor", description: "", min: -10, max: 10, default: 1 }))
     ];
     return {
-      id: FORMULA_PREFIX + clean,
+      id: FORMULA_PREFIX + clean2,
       name: "Own formula",
-      description: `Own formula y=${clean}`,
+      description: `Own formula y=${clean2}`,
       formula: `y=${template.trim()}`,
       params,
       areas: [{ min: -Infinity, max: Infinity }],
@@ -856,9 +857,9 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     }
     /** Replaces the definition areas of x; at least one valid area is needed. */
     setCurveAreas(curve, areas) {
-      const clean = normalizeAreas(areas);
-      if (clean.length === 0) throw new Error("a curve needs at least one valid area");
-      curve.areas = clean;
+      const clean2 = normalizeAreas(areas);
+      if (clean2.length === 0) throw new Error("a curve needs at least one valid area");
+      curve.areas = clean2;
       this.emit((l) => l.curveChanged?.(curve));
     }
     setCurveParam(curve, name, value) {
@@ -1161,10 +1162,10 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       for (const l of [...this.listeners]) fn(l);
     }
     create(name, manager2 = new CurveManager()) {
-      const clean = name.trim();
-      if (!clean) throw new Error("a window needs a name");
-      if (this.list.some((w) => w.name === clean)) throw new Error(`the name "${clean}" is already used by another window`);
-      return { id: `w${++this.counter}`, name: clean, manager: manager2 };
+      const clean2 = name.trim();
+      if (!clean2) throw new Error("a window needs a name");
+      if (this.list.some((w) => w.name === clean2)) throw new Error(`the name "${clean2}" is already used by another window`);
+      return { id: `w${++this.counter}`, name: clean2, manager: manager2 };
     }
     get windows() {
       return this.list;
@@ -1210,11 +1211,11 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       if (this.current === w) this.setActive(this.list[Math.min(i, this.list.length - 1)]);
     }
     rename(w, name) {
-      const clean = name.trim();
-      if (!clean) throw new Error("a window needs a name");
-      if (this.list.some((x) => x !== w && x.name === clean)) throw new Error(`the name "${clean}" is already used by another window`);
-      if (w.name === clean) return;
-      w.name = clean;
+      const clean2 = name.trim();
+      if (!clean2) throw new Error("a window needs a name");
+      if (this.list.some((x) => x !== w && x.name === clean2)) throw new Error(`the name "${clean2}" is already used by another window`);
+      if (w.name === clean2) return;
+      w.name = clean2;
       this.emit((l) => l.windowRenamed?.(w));
     }
     /** Moves a window to a new place in the list (the order of the window list). */
@@ -1580,6 +1581,141 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       return this.value;
     }
   };
+
+  // src/core/analysis.ts
+  var ANALYSIS_KEYS = ["roots", "extrema", "derivative", "tangent"];
+  function defaultAnalysis() {
+    return { roots: false, extrema: false, derivative: false, tangent: false };
+  }
+  function clean(v) {
+    return Math.abs(v) < 1e-9 ? 0 : v;
+  }
+  var MAX_RESULTS = 200;
+  var SAMPLES = 2e3;
+  function derivativeAt(f, x) {
+    const h2 = 1e-4 * Math.max(1, Math.abs(x));
+    return (8 * (f(x + h2) - f(x - h2)) - (f(x + 2 * h2) - f(x - 2 * h2))) / (12 * h2);
+  }
+  function bisect(g, a, b) {
+    let ya = g(a);
+    for (let i = 0; i < 80 && b - a > 0; i++) {
+      const m = (a + b) / 2;
+      const ym = g(m);
+      if (!Number.isFinite(ym)) break;
+      if (ym === 0) return m;
+      if (Math.sign(ym) === Math.sign(ya)) {
+        a = m;
+        ya = ym;
+      } else b = m;
+    }
+    return (a + b) / 2;
+  }
+  function minAbs(f, a, b) {
+    const r = (Math.sqrt(5) - 1) / 2;
+    let c2 = b - r * (b - a);
+    let d = a + r * (b - a);
+    for (let i = 0; i < 80; i++) {
+      if (Math.abs(f(c2)) < Math.abs(f(d))) b = d;
+      else a = c2;
+      c2 = b - r * (b - a);
+      d = a + r * (b - a);
+    }
+    return (a + b) / 2;
+  }
+  function dedupe(xs, tol) {
+    const out = [];
+    for (const x of [...xs].sort((p, q) => p - q)) if (!out.length || x - out[out.length - 1] > tol) out.push(x);
+    return out;
+  }
+  function findRoots(f, lo, hi, samples2 = SAMPLES) {
+    if (!(hi > lo)) return [];
+    const step = (hi - lo) / samples2;
+    const xs = [];
+    const ys = [];
+    for (let i = 0; i <= samples2; i++) {
+      const x = i === samples2 ? hi : lo + i * step;
+      xs.push(x);
+      ys.push(f(x));
+    }
+    const scale = Math.max(1e-12, ...ys.filter(Number.isFinite).map(Math.abs).filter((v) => v < 1e12));
+    const found = [];
+    for (let i = 0; i < samples2 && found.length < MAX_RESULTS; i++) {
+      const ya = ys[i];
+      const yb = ys[i + 1];
+      if (!Number.isFinite(ya) || !Number.isFinite(yb)) continue;
+      if (ya === 0) {
+        found.push(xs[i]);
+      } else if (Math.sign(ya) !== Math.sign(yb) && yb !== 0) {
+        const r = bisect(f, xs[i], xs[i + 1]);
+        const yr = f(r);
+        if (Number.isFinite(yr) && Math.abs(yr) <= Math.min(Math.abs(ya), Math.abs(yb))) found.push(r);
+      } else if (i > 0 && Number.isFinite(ys[i - 1])) {
+        const ym = ys[i - 1];
+        if (Math.abs(ya) < Math.abs(ym) && Math.abs(ya) <= Math.abs(yb) && Math.sign(ym) === Math.sign(ya) && Math.sign(ya) === Math.sign(yb)) {
+          const r = minAbs(f, xs[i - 1], xs[i + 1]);
+          if (Math.abs(f(r)) < 1e-9 * Math.max(1, scale)) found.push(r);
+        }
+      }
+    }
+    if (ys[samples2] === 0) found.push(xs[samples2]);
+    return dedupe(found, step * 1.5);
+  }
+  function findExtrema(f, lo, hi, samples2 = SAMPLES) {
+    if (!(hi > lo)) return [];
+    const d = (x) => derivativeAt(f, x);
+    const step = (hi - lo) / samples2;
+    const xs = [];
+    const ds = [];
+    for (let i = 0; i <= samples2; i++) {
+      const x = i === samples2 ? hi : lo + i * step;
+      xs.push(x);
+      ds.push(d(x));
+    }
+    const out = [];
+    for (let i = 0; i < samples2 && out.length < MAX_RESULTS; i++) {
+      const a = ds[i];
+      const b = ds[i + 1];
+      if (!Number.isFinite(a) || !Number.isFinite(b) || a === 0 || Math.sign(a) === Math.sign(b)) continue;
+      const x = bisect(d, xs[i], xs[i + 1]);
+      const y = f(x);
+      if (!Number.isFinite(y)) continue;
+      const kind = a > 0 ? "max" : "min";
+      const e = step * 0.5;
+      const yl = f(x - e);
+      const yr = f(x + e);
+      if (!Number.isFinite(yl) || !Number.isFinite(yr)) continue;
+      if (Math.abs(y) > 1 && Math.abs(y) > 10 * Math.max(Math.abs(yl), Math.abs(yr))) continue;
+      const tol = 1e-9 * Math.max(1, Math.abs(y));
+      if (kind === "max" ? yl > y + tol || yr > y + tol : yl < y - tol || yr < y - tol) continue;
+      out.push({ x, y, kind });
+    }
+    return out;
+  }
+  function tangentAt(f, x) {
+    const y = f(x);
+    const slope = derivativeAt(f, x);
+    return Number.isFinite(y) && Number.isFinite(slope) ? { x, y, slope } : null;
+  }
+  function tangentEquation(t) {
+    const n = t.y - t.slope * t.x;
+    const r = (v) => Number(v.toPrecision(5)).toString();
+    return `y = ${r(t.slope)}\xB7x ${n < 0 ? "\u2212" : "+"} ${r(Math.abs(n))}`;
+  }
+  function rootsOfCurve(c2, lo, hi) {
+    const f = (x) => c2.valueAt(x);
+    return dedupe(intersectAreas(c2.areas, lo, hi).flatMap((a) => findRoots(f, a.min, a.max)), 1e-9);
+  }
+  function extremaOfCurve(c2, lo, hi) {
+    const f = (x) => c2.valueAt(x);
+    return intersectAreas(c2.areas, lo, hi).flatMap((a) => findExtrema(f, a.min, a.max));
+  }
+  function derivativeCurve(c2) {
+    const d = Object.create(Object.getPrototypeOf(c2));
+    Object.assign(d, c2);
+    const f = (x) => c2.valueAt(x);
+    d.valueAt = (x) => Number.isFinite(f(x)) ? derivativeAt(f, x) : NaN;
+    return d;
+  }
 
   // src/core/commands.ts
   var CommandError = class extends Error {
@@ -1955,6 +2091,52 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         return `alternate grid colour ${alt ? "on" : "off"}`;
       }
     },
+    // ----- analysis -----
+    ...ANALYSIS_KEYS.map((key) => ({
+      name: `analysis.${key}`,
+      params: [P.onoff],
+      description: {
+        roots: "Mark the roots of the current curve in the active window.",
+        extrema: "Mark the minima and maxima of the current curve in the active window.",
+        derivative: "Draw the derivative of the current curve (dashed).",
+        tangent: "Draw the tangent of the current curve at the mouse position."
+      }[key],
+      run: (env2, a) => {
+        const w = env2.workspace.active;
+        const on = onoff(a[0], env2.getAnalysis(w)[key]);
+        env2.setAnalysis(w, key, on);
+        return `${key} ${on ? "on" : "off"}`;
+      }
+    })),
+    {
+      name: "analysis.list",
+      params: [],
+      description: "List roots and extrema of the current curve in the visible part.",
+      run: (env2) => {
+        const m = mgr(env2);
+        const c2 = m.currentCurve;
+        if (!c2) throw new CommandError("there is no current curve");
+        const roots = rootsOfCurve(c2, m.view.xMin, m.view.xMax);
+        const ext = extremaOfCurve(c2, m.view.xMin, m.view.xMax);
+        const lines = [`${c2.name}, x from ${fmt(m.view.xMin)} to ${fmt(m.view.xMax)}`];
+        lines.push(roots.length ? `roots: ${roots.map((r) => fmt(clean(r))).join(", ")}` : "roots: none");
+        lines.push(ext.length ? `extrema: ${ext.map((e) => `${e.kind} at ${fmt(clean(e.x))} / ${fmt(clean(e.y))}`).join("; ")}` : "extrema: none");
+        return lines.join("\n");
+      }
+    },
+    {
+      name: "analysis.at",
+      params: [{ name: "x", kind: "number", description: "position on the x axis" }],
+      description: "Value, slope and tangent of the current curve at x.",
+      run: (env2, a) => {
+        const c2 = mgr(env2).currentCurve;
+        if (!c2) throw new CommandError("there is no current curve");
+        const x = num(a[0], "x");
+        const t = tangentAt((v) => c2.valueAt(v), x);
+        if (!t) throw new CommandError(`${c2.name} has no value or slope at x = ${fmt(x)}`);
+        return `${c2.name} at x = ${fmt(x)}: y = ${fmt(t.y)}, slope ${fmt(t.slope)}, tangent ${tangentEquation(t)}`;
+      }
+    },
     // ----- files, samples, panels, app -----
     {
       name: "file.open",
@@ -2262,6 +2444,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       { group: "View", label: "Console", line: "panel.toggle console", accel: "5" },
       { group: "View", label: "Help", line: "panel.toggle help", accel: "6" },
       { group: "View", label: "Animation", line: "panel.toggle animation" },
+      { group: "View", label: "Analysis", line: "panel.toggle analysis" },
       { group: "View", label: "Toggle Dark Mode", line: "app.dark toggle" },
       { group: "View", label: "Modern Look", line: "app.modern", check: "modern" },
       { group: "View", label: "Restore on Start", line: "app.restore", check: "restore" }
@@ -2394,6 +2577,8 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       workspace: windows2.ws,
       getGrid: (w) => windows2.of(w).stage.getGrid(),
       setGrid: (w, g) => windows2.of(w).stage.setGrid(g.show, g.alt),
+      getAnalysis: (w) => windows2.of(w).stage.getAnalysis(),
+      setAnalysis: (w, k, on) => windows2.of(w).stage.setAnalysis(k, on),
       arrangeWindows: () => windows2.arrange(),
       resetAll: () => {
         windows2.applyWorkspace(startWorkspace());
@@ -2711,6 +2896,55 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         return s.description;
       }
     };
+  }
+
+  // src/ui/analysispanel.ts
+  var LABELS = {
+    roots: ["Roots", "Rings on the x axis where the curve crosses or touches it"],
+    extrema: ["Extrema", "Diamonds at the local minima and maxima"],
+    derivative: ["Derivative", "The slope function of the curve, dashed"],
+    tangent: ["Tangent at the mouse", "Tangent line and slope at the mouse position"]
+  };
+  var fmt2 = (n) => Number(clean(n).toPrecision(5)).toString();
+  function setupAnalysisPanel(panel, manager2, stage2, onSwitch) {
+    const boxes = /* @__PURE__ */ new Map();
+    const rows = ANALYSIS_KEYS.map((key) => {
+      const box = h("input", { type: "checkbox", id: `ana_${key}` });
+      box.addEventListener("change", () => stage2.setAnalysis(key, box.checked));
+      boxes.set(key, box);
+      return h("div", { class: "field", title: LABELS[key][1] }, h("label", { for: `ana_${key}` }, LABELS[key][0]), box);
+    });
+    const out = h("pre", { class: "analysis-out" });
+    panel.body.append(...rows, h("h4", {}, "Visible part"), out);
+    let queued = false;
+    function refresh() {
+      if (queued || !panel.isOpen) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        const a = stage2.getAnalysis();
+        for (const [k, b] of boxes) b.checked = a[k];
+        const c2 = manager2.currentCurve;
+        if (!c2) {
+          out.textContent = "No curve is selected.";
+          return;
+        }
+        const v = manager2.view;
+        const roots = rootsOfCurve(c2, v.xMin, v.xMax);
+        const ext = extremaOfCurve(c2, v.xMin, v.xMax);
+        const lines = [`${c2.name}: ${c2.formula}`, "", roots.length ? `Roots (${roots.length})` : "Roots: none"];
+        for (const r of roots.slice(0, 12)) lines.push(`  x = ${fmt2(r)}`);
+        if (roots.length > 12) lines.push(`  \u2026 ${roots.length - 12} more`);
+        lines.push("", ext.length ? `Extrema (${ext.length})` : "Extrema: none");
+        for (const e of ext.slice(0, 12)) lines.push(`  ${e.kind}  x = ${fmt2(e.x)}, y = ${fmt2(e.y)}`);
+        if (ext.length > 12) lines.push(`  \u2026 ${ext.length - 12} more`);
+        out.textContent = lines.join("\n");
+      });
+    }
+    manager2.addListener({ curveChanged: refresh, curveAdded: refresh, curveRemoved: refresh, currentCurveChanged: refresh, viewChanged: refresh });
+    stage2.onAnalysisChange(refresh);
+    onSwitch(refresh);
+    panel.onShow = refresh;
   }
 
   // src/ui/animation.ts
@@ -3096,6 +3330,7 @@ ${" ".repeat(pos)}^`)
   function createActive(ws2, stageOf) {
     const listeners = [];
     const gridCbs = [];
+    const analysisCbs = [];
     const switchCbs = [];
     const anyCbs = [];
     const attached = /* @__PURE__ */ new Set();
@@ -3131,6 +3366,9 @@ ${" ".repeat(pos)}^`)
           stageOf(w).onGridChange(() => {
             if (live()) gridCbs.forEach((c2) => c2());
           });
+          stageOf(w).onAnalysisChange(() => {
+            if (live()) analysisCbs.forEach((c2) => c2());
+          });
         } catch {
         }
       });
@@ -3145,6 +3383,7 @@ ${" ".repeat(pos)}^`)
           l.viewChanged?.(m.view);
         });
         gridCbs.forEach((c2) => c2());
+        analysisCbs.forEach((c2) => c2());
         switchCbs.forEach((c2) => c2());
       }
     });
@@ -3159,6 +3398,7 @@ ${" ".repeat(pos)}^`)
     const stage2 = new Proxy({}, {
       get(_t, key) {
         if (key === "onGridChange") return (cb) => gridCbs.push(cb);
+        if (key === "onAnalysisChange") return (cb) => analysisCbs.push(cb);
         if (key === "setPreview") {
           return (c2) => {
             if (c2 === null) for (const w of ws2.windows) stageOf(w).setPreview(null);
@@ -3212,6 +3452,7 @@ ${" ".repeat(pos)}^`)
         h("button", { onclick: show("curve"), title: "Properties of the current curve" }, "\u2026"),
         h("button", { onclick: show("manager"), title: "Properties of the active window: line size, grid, scale" }, "Props"),
         h("button", { onclick: show("animation"), title: "Animate a factor of the current curve" }, "Animate"),
+        h("button", { onclick: show("analysis"), title: "Roots, extrema, derivative and tangent of the current curve" }, "Analyze"),
         h("button", { onclick: show("editor"), title: "Edit the curve set as form or JSON" }, "Editor"),
         sampleSel,
         h("label", { for: "sampleNew", class: "inl", title: "Open samples in a new window" }, inNew, "new window"),
@@ -3637,6 +3878,7 @@ ${" ".repeat(pos)}^`)
         h("li", {}, "\u2026: name, colour, line size, factors and x areas of the current curve"),
         h("li", {}, "Props: line size of all curves, grid, scale"),
         h("li", {}, "Animate: let a factor of the current curve run from a start to an end value (loop, ping-pong or once); Step moves a twentieth of a pass"),
+        h("li", {}, "Analyze: mark roots and extrema of the current curve, draw its derivative, show the tangent at the mouse position"),
         h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),
         h("li", {}, "Open / Save: curve sets as JSON files; Samples: ready-made sets"),
         h("li", {}, "Drag a panel by its title bar; positions are remembered")
@@ -3996,6 +4238,9 @@ ${" ".repeat(pos)}^`)
     let preview = null;
     const grid = { show: true, alt: false };
     const gridListeners = [];
+    const analysis = defaultAnalysis();
+    const analysisListeners = [];
+    let marks = null;
     const dirty = { grid: true, curves: true, top: true };
     let scheduled = false;
     function invalidate(what = { grid: true, curves: true, top: true }) {
@@ -4157,6 +4402,53 @@ ${" ".repeat(pos)}^`)
         strokeCurve(ctx, preview);
         ctx.setLineDash([]);
       }
+      drawAnalysis(ctx);
+    }
+    function drawAnalysis(ctx) {
+      const c2 = manager2.currentCurve;
+      if (!c2 || !(analysis.derivative || analysis.roots || analysis.extrema)) return;
+      const view = manager2.view;
+      const col = resolveColor(c2.color, theme.dark);
+      if (analysis.derivative) {
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.65;
+        ctx.lineWidth = Math.max(1.5, c2.lineSize);
+        ctx.setLineDash([7, 5]);
+        strokeCurve(ctx, derivativeCurve(c2));
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+      if (analysis.roots || analysis.extrema) {
+        const key = `${c2.id}|${c2.formula}|${JSON.stringify(c2.params)}|${JSON.stringify(c2.areas)}|${view.xMin}|${view.xMax}`;
+        if (!marks || marks.key !== key) {
+          marks = { key, roots: rootsOfCurve(c2, view.xMin, view.xMax), extrema: extremaOfCurve(c2, view.xMin, view.xMax) };
+        }
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = col;
+        if (analysis.roots) {
+          ctx.fillStyle = theme.bg;
+          for (const r of marks.roots) {
+            const p = view.toPixel(r, 0);
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        if (analysis.extrema) {
+          ctx.fillStyle = col;
+          for (const e of marks.extrema) {
+            const p = view.toPixel(e.x, e.y);
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y - 6);
+            ctx.lineTo(p.x + 6, p.y);
+            ctx.lineTo(p.x, p.y + 6);
+            ctx.lineTo(p.x - 6, p.y);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      }
     }
     function drawTop() {
       const view = manager2.view;
@@ -4182,6 +4474,29 @@ ${" ".repeat(pos)}^`)
         const u = view.toUnit(mouse.x, mouse.y);
         const d = positionDecimals(ppu);
         pill(`Position ${u.x.toFixed(d)} / ${u.y.toFixed(d)}`, true, h2 - 19);
+      }
+      const cur = manager2.currentCurve;
+      if (analysis.tangent && cur && mouse) {
+        const u = view.toUnit(mouse.x, mouse.y);
+        const t = tangentAt((x) => cur.valueAt(x), u.x);
+        if (t) {
+          const col = resolveColor(cur.color, theme.dark);
+          const a = view.toPixel(view.xMin, t.y + t.slope * (view.xMin - t.x));
+          const b = view.toPixel(view.xMax, t.y + t.slope * (view.xMax - t.x));
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+          const p = view.toPixel(t.x, t.y);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          const d = positionDecimals(ppu);
+          pill(`x ${t.x.toFixed(d)}  \xB7  y ${t.y.toFixed(d)}  \xB7  slope ${Number(t.slope.toPrecision(4))}`, true, h2 - 45);
+        }
       }
       if (manager2.all.length === 0 && !preview) {
         ctx.fillStyle = theme.textDim;
@@ -4243,7 +4558,8 @@ ${" ".repeat(pos)}^`)
       curveAdded: () => invalidate({ curves: true, top: true }),
       curveChanged: () => invalidate({ curves: true }),
       curveRemoved: () => invalidate({ curves: true, top: true }),
-      viewChanged: () => invalidate()
+      viewChanged: () => invalidate(),
+      currentCurveChanged: () => invalidate({ curves: true, top: true })
     });
     const retheme = () => {
       theme = readTheme();
@@ -4267,7 +4583,15 @@ ${" ".repeat(pos)}^`)
         invalidate({ grid: true });
         for (const cb of gridListeners) cb();
       },
-      onGridChange: (cb) => gridListeners.push(cb)
+      onGridChange: (cb) => gridListeners.push(cb),
+      getAnalysis: () => ({ ...analysis }),
+      setAnalysis(key, on) {
+        if (analysis[key] === on) return;
+        analysis[key] = on;
+        invalidate({ curves: true, top: true });
+        for (const cb of analysisListeners) cb();
+      },
+      onAnalysisChange: (cb) => analysisListeners.push(cb)
     };
   }
 
@@ -4585,6 +4909,7 @@ ${" ".repeat(pos)}^`)
   host.add({ id: "editor", title: "Editor", width: 560, anchor: "left", x: 330, y: 170 });
   host.add({ id: "console", title: "Console", width: 0, anchor: "left", x: 0, y: 0, dock: "bottom", height: 260 });
   host.add({ id: "animation", title: "Animation", width: 300, anchor: "left", x: 12, y: 330 });
+  host.add({ id: "analysis", title: "Analysis", width: 300, anchor: "left", x: 12, y: 330 });
   host.add({ id: "help", title: "Help", width: 340, anchor: "left", x: 12, y: 170 });
   var app = new AppState();
   setupAddPanel(host.get("add"), manager, stage);
@@ -4593,6 +4918,7 @@ ${" ".repeat(pos)}^`)
   var editor = setupEditor(host.get("editor"), manager, () => safeFileName(ws.active.name, "Curves"));
   var files = createFileActions(windows, manager, editor);
   var cons = setupConsole(host.get("console"));
+  setupAnalysisPanel(host.get("analysis"), manager, stage, active.onSwitch);
   var animUi = new AnimationUi(ws);
   setupAnimationPanel(host.get("animation"), animUi, manager);
   var env = createEnv(windows, host, app, cons, files, animUi.control);

@@ -15,6 +15,7 @@ export interface ActiveFacade {
 export function createActive(ws: Workspace, stageOf: (w: WindowEntry) => Stage): ActiveFacade {
   const listeners: CurveListener[] = [];
   const gridCbs: Array<() => void> = [];
+  const analysisCbs: Array<() => void> = [];
   const switchCbs: Array<() => void> = [];
   const anyCbs: Array<() => void> = [];
   const attached = new Set<string>();
@@ -52,6 +53,9 @@ export function createActive(ws: Workspace, stageOf: (w: WindowEntry) => Stage):
         stageOf(w).onGridChange(() => {
           if (live()) gridCbs.forEach((c) => c());
         });
+        stageOf(w).onAnalysisChange(() => {
+          if (live()) analysisCbs.forEach((c) => c());
+        });
       } catch {
         /* window already gone */
       }
@@ -68,6 +72,7 @@ export function createActive(ws: Workspace, stageOf: (w: WindowEntry) => Stage):
         l.viewChanged?.(m.view);
       });
       gridCbs.forEach((c) => c());
+      analysisCbs.forEach((c) => c());
       switchCbs.forEach((c) => c());
     },
   });
@@ -84,6 +89,7 @@ export function createActive(ws: Workspace, stageOf: (w: WindowEntry) => Stage):
   const stage = new Proxy({} as Stage, {
     get(_t, key) {
       if (key === "onGridChange") return (cb: () => void) => gridCbs.push(cb);
+      if (key === "onAnalysisChange") return (cb: () => void) => analysisCbs.push(cb);
       if (key === "setPreview") {
         // clearing reaches every window, so a preview can never stay behind
         return (c: unknown) => {
