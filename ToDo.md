@@ -100,6 +100,7 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Core: `Animator` (factor, range, seconds, loop / ping-pong / once, step), checks, tests
 - [x] One animation per graph window, shared ticker that runs only while something plays, time jumps capped
 - [x] Animation panel (factor, from, to, seconds, mode, Play / Pause / Stop / Step), Animate button in Control
+- [x] Changes in the panel apply at once to a running animation (progress and play state are kept)
 - [x] Console: `anim.start`, `anim.play`, `anim.pause`, `anim.stop`, `anim.step`, `anim.status`; View menu entry
 
 ### 6c – Analysis  (done, tested)

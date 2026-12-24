@@ -1569,6 +1569,17 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       this.cfg = { ...cfg };
       this.p = 0;
     }
+    /** New settings while running: progress and play state stay, so the change takes effect at once without a restart. */
+    update(cfg) {
+      const e = checkAnimConfig(cfg);
+      if (e) throw new Error(e);
+      if (cfg.mode === "once" && this.p > 1) this.p %= 1;
+      this.cfg = { ...cfg };
+    }
+    /** Sets the progress directly (for switching the factor while running). */
+    seek(p) {
+      this.p = Math.max(0, p);
+    }
     play() {
       if (this.finished) this.p = 0;
       this.playing = true;
@@ -3029,7 +3040,8 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       if (!c2) return;
       this.ws.getById(windowId)?.manager.setCurveParam(c2, e.anim.config.factor, e.anim.value);
     }
-    start(factor2, from, to, seconds, mode) {
+    /** Checks the settings against the current curve; returns the curve and the config. */
+    check(factor2, from, to, seconds, mode) {
       const c2 = this.manager.currentCurve;
       if (!c2) throw new CommandError("there is no current curve to animate");
       const f = factor2.toLowerCase();
@@ -3041,6 +3053,30 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       const cfg = { factor: f, from, to, seconds, mode };
       const err = checkAnimConfig(cfg);
       if (err) throw new CommandError(err);
+      return { c: c2, cfg };
+    }
+    /** Changed settings of a running (or paused) animation take effect at once, without a restart. */
+    update(factor2, from, to, seconds, mode) {
+      const { c: c2, cfg } = this.check(factor2, from, to, seconds, mode);
+      const id = this.ws.active.id;
+      const e = this.entries.get(id);
+      if (!e || e.curveId !== c2.id) throw new CommandError("nothing is animated yet");
+      if (e.anim.config.factor !== cfg.factor) {
+        const next = new Animator(cfg);
+        next.update(cfg);
+        next.seek(e.anim.progress);
+        if (e.anim.playing) next.play();
+        this.entries.set(id, { anim: next, curveId: c2.id });
+      } else e.anim.update(cfg);
+      const cur = this.entries.get(id);
+      this.apply(id, cur);
+      if (cur.anim.playing) this.ensureTicker();
+      this.emit();
+      return `${c2.name}: ${cfg.factor} from ${from} to ${to} in ${seconds} s (${mode})`;
+    }
+    start(factor2, from, to, seconds, mode) {
+      const { c: c2, cfg } = this.check(factor2, from, to, seconds, mode);
+      const f = cfg.factor;
       const id = this.ws.active.id;
       const old = this.entries.get(id);
       const anim = old && old.curveId === c2.id ? old.anim : new Animator(cfg);
@@ -3173,6 +3209,13 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         say(`Animates a factor of ${c2.name}.`);
       }
     }
+    const live = () => {
+      const e = anim.entry();
+      if (!e || e.curveId !== manager2.currentCurve?.id) return;
+      attempt(() => anim.update(factor2.value, Number(from.value), Number(to.value), Number(seconds.value), mode.value));
+    };
+    for (const el of [from, to, seconds]) el.addEventListener("input", live);
+    mode.addEventListener("change", live);
     factor2.addEventListener("change", () => {
       const c2 = manager2.currentCurve;
       const pd = c2 && factorsOf(c2.definition).find((x) => x.name === factor2.value);
@@ -3180,6 +3223,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         from.value = String(Math.max(pd.min ?? -5, -5));
         to.value = String(Math.min(pd.max ?? 5, 5));
       }
+      live();
     });
     const field = (label, el) => h("div", { class: "field" }, h("label", {}, label), el);
     panel.body.append(

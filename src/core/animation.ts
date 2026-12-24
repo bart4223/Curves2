@@ -71,6 +71,19 @@ export class Animator {
     this.p = 0;
   }
 
+  /** New settings while running: progress and play state stay, so the change takes effect at once without a restart. */
+  update(cfg: AnimConfig): void {
+    const e = checkAnimConfig(cfg);
+    if (e) throw new Error(e);
+    if (cfg.mode === "once" && this.p > 1) this.p %= 1;
+    this.cfg = { ...cfg };
+  }
+
+  /** Sets the progress directly (for switching the factor while running). */
+  seek(p: number): void {
+    this.p = Math.max(0, p);
+  }
+
   play(): void {
     if (this.finished) this.p = 0;
     this.playing = true;

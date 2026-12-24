@@ -67,7 +67,8 @@ export class AnimationUi {
     this.ws.getById(windowId)?.manager.setCurveParam(c, e.anim.config.factor, e.anim.value);
   }
 
-  start(factor: string, from: number, to: number, seconds: number, mode: AnimMode): string {
+  /** Checks the settings against the current curve; returns the curve and the config. */
+  private check(factor: string, from: number, to: number, seconds: number, mode: AnimMode): { c: Curve; cfg: AnimConfig } {
     const c = this.manager.currentCurve;
     if (!c) throw new CommandError("there is no current curve to animate");
     const f = factor.toLowerCase();
@@ -79,6 +80,33 @@ export class AnimationUi {
     const cfg: AnimConfig = { factor: f, from, to, seconds, mode };
     const err = checkAnimConfig(cfg);
     if (err) throw new CommandError(err);
+    return { c, cfg };
+  }
+
+  /** Changed settings of a running (or paused) animation take effect at once, without a restart. */
+  update(factor: string, from: number, to: number, seconds: number, mode: AnimMode): string {
+    const { c, cfg } = this.check(factor, from, to, seconds, mode);
+    const id = this.ws.active.id;
+    const e = this.entries.get(id);
+    if (!e || e.curveId !== c.id) throw new CommandError("nothing is animated yet");
+    if (e.anim.config.factor !== cfg.factor) {
+      // another factor: the old one stays where it is, the new one continues with the same progress
+      const next = new Animator(cfg);
+      next.update(cfg);
+      next.seek(e.anim.progress);
+      if (e.anim.playing) next.play();
+      this.entries.set(id, { anim: next, curveId: c.id });
+    } else e.anim.update(cfg);
+    const cur = this.entries.get(id)!;
+    this.apply(id, cur);
+    if (cur.anim.playing) this.ensureTicker();
+    this.emit();
+    return `${c.name}: ${cfg.factor} from ${from} to ${to} in ${seconds} s (${mode})`;
+  }
+
+  start(factor: string, from: number, to: number, seconds: number, mode: AnimMode): string {
+    const { c, cfg } = this.check(factor, from, to, seconds, mode);
+    const f = cfg.factor;
     const id = this.ws.active.id;
     const old = this.entries.get(id);
     const anim = old && old.curveId === c.id ? old.anim : new Animator(cfg);
@@ -222,6 +250,14 @@ export function setupAnimationPanel(panel: Panel, anim: AnimationUi, manager: Cu
       say(`Animates a factor of ${c.name}.`);
     }
   }
+  /** Settings changed while an animation exists: take them over at once. */
+  const live = () => {
+    const e = anim.entry();
+    if (!e || e.curveId !== manager.currentCurve?.id) return;
+    attempt(() => anim.update(factor.value, Number(from.value), Number(to.value), Number(seconds.value), mode.value as AnimMode));
+  };
+  for (const el of [from, to, seconds]) el.addEventListener("input", live);
+  mode.addEventListener("change", live);
   factor.addEventListener("change", () => {
     const c = manager.currentCurve;
     const pd = c && factorsOf(c.definition).find((x) => x.name === factor.value);
@@ -229,6 +265,7 @@ export function setupAnimationPanel(panel: Panel, anim: AnimationUi, manager: Cu
       from.value = String(Math.max(pd.min ?? -5, -5));
       to.value = String(Math.min(pd.max ?? 5, 5));
     }
+    live();
   });
 
   const field = (label: string, el: HTMLElement) => h("div", { class: "field" }, h("label", {}, label), el);

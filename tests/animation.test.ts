@@ -85,3 +85,22 @@ test("settings are checked", () => {
   a.configure(cfg({ to: 10 }));
   close(a.progress, 0);
 });
+
+test("update keeps progress and play state, so changes apply at once", () => {
+  const a = new Animator({ factor: "a", from: 0, to: 10, seconds: 10, mode: "loop" });
+  a.play();
+  a.tick(5); // half way
+  assert.equal(a.value, 5);
+  a.update({ factor: "a", from: 0, to: 20, seconds: 10, mode: "loop" });
+  assert.equal(a.value, 10);
+  assert.ok(a.playing);
+  a.update({ factor: "a", from: 0, to: 20, seconds: 2, mode: "loop" }); // faster: same position, runs faster
+  assert.equal(a.value, 10);
+  a.tick(0.5);
+  assert.equal(a.value, 15);
+  assert.throws(() => a.update({ factor: "a", from: 1, to: 1, seconds: 2, mode: "loop" }));
+  assert.equal(a.value, 15); // an invalid change changes nothing
+  a.tick(1.5); // 1.5 passes
+  a.update({ factor: "a", from: 0, to: 20, seconds: 2, mode: "once" });
+  assert.ok(a.progress <= 1);
+});

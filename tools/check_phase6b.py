@@ -73,6 +73,29 @@ async def run(scheme):
         await pg.wait_for_timeout(900)
         ok(abs(await val() - 2) < 1e-9 and not await ev("window.__curves.animUi.entry().anim.playing"), S + "once stops at the end")
 
+        # changes while running apply at once and do not restart
+        await pg.select_option(P + " select >> nth=1", "loop")
+        await pg.fill(P + " input >> nth=2", "20")
+        await pg.click(P + " button.primary")
+        await pg.wait_for_timeout(400)
+        prog = await ev("window.__curves.animUi.entry().anim.progress")
+        await pg.fill(P + " input >> nth=1", "10")
+        k = await ev("window.__curves.animUi.entry().anim.config")
+        ok(k["to"] == 10, S + "new end value is taken over while running")
+        ok(await ev("window.__curves.animUi.entry().anim.progress") >= prog, S + "progress is kept (no restart)")
+        ok(await ev("window.__curves.animUi.entry().anim.playing"), S + "still playing after the change")
+        await pg.wait_for_timeout(200)
+        v = await val()
+        ok(-2 <= v <= 10 and v != -2, S + f"value follows the new range ({v:.2f})")
+        await pg.fill(P + " input >> nth=2", "0.5")
+        ok((await ev("window.__curves.animUi.entry().anim.config"))["seconds"] == 0.5, S + "new speed is taken over")
+        await pg.select_option(P + " select >> nth=1", "pingpong")
+        ok((await ev("window.__curves.animUi.entry().anim.config"))["mode"] == "pingpong", S + "new mode is taken over")
+        await pg.fill(P + " input >> nth=0", "10")  # from == to: refused, old settings stay
+        ok((await ev("window.__curves.animUi.entry().anim.config"))["from"] == -2, S + "invalid change is refused")
+        await pg.fill(P + " input >> nth=0", "-2")
+        await pg.click(P + " button:text-is('Stop')")
+
         # console commands and independence of windows
         await pg.click("[data-panel=control] button:text-is('Console')")
         inp = "[data-panel=console] input.cin"
