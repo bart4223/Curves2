@@ -128,9 +128,9 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] Compare two curves: "Compare with" in the Analysis panel / `analysis.compare [curve]`, difference curve (dotted), intersections (crosses and list)
 - [x] Browser check `tools/check_phase6d.py`; the settings check is served over http (file:// lost localStorage on reload now and then)
 
-## Phase 7 – Wiki  (open)
+## Phase 7 – Wiki  (done, waiting for test)
 
-- [ ] One short GIF per phase (640x480, shot at 4:3 viewport, 48 colours), dark and Modern look
-- [ ] `wiki/wiki.md` with English headings (`## Phase 1 – Core` ...) and picture links
-- [ ] `tools/make_gifs.py` kept in the project
-- [ ] Browser checks with frozen clock, samples simulated beforehand
+- [x] One short GIF per phase in `wiki/` (`phase1.gif` … `phase6d.gif`, 640x480, 48 colours, one shared palette per GIF, shot at a 4:3 viewport of 800x600), dark mode and Modern look
+- [x] `wiki/wiki.md` with English headings (`## Phase 1 – Core` ...) and picture links
+- [x] `tools/make_gifs.py` kept in the project (`npm run gifs`)
+- [x] Frozen clock (Playwright clock, time moves only in steps), simulated `window.claude` services (empty database, no samples of a real user); repeated runs give the same pictures, only the animation GIF can differ in single frames
