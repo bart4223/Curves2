@@ -47,3 +47,51 @@ export function observeResize(el: Element, cb: () => void): ResizeObserver {
   ro.observe(el);
   return ro;
 }
+
+/** Drag by a title bar. Ends safely on every way the mouse button can get lost (release elsewhere, lost capture,
+ *  window blur, a move without a pressed button), so nothing stays stuck to the cursor. */
+export function makeDraggable(
+  title: HTMLElement,
+  canStart: (e: PointerEvent) => boolean,
+  onMove: (dx: number, dy: number) => void,
+  onEnd: () => void,
+): { cancel(): void } {
+  let drag: { id: number; px: number; py: number } | null = null;
+  const end = () => {
+    if (!drag) return;
+    const id = drag.id;
+    drag = null;
+    title.classList.remove("dragging");
+    window.removeEventListener("blur", end);
+    window.removeEventListener("pointerup", onUp, true);
+    try {
+      title.releasePointerCapture(id);
+    } catch {
+      /* already released */
+    }
+    onEnd();
+  };
+  const onUp = (e: PointerEvent) => {
+    if (drag && e.pointerId === drag.id) end();
+  };
+  title.addEventListener("pointerdown", (e) => {
+    if (drag) end(); // a button that was lost earlier
+    if (e.button !== 0 || !canStart(e)) return;
+    drag = { id: e.pointerId, px: e.clientX, py: e.clientY };
+    title.setPointerCapture(e.pointerId);
+    title.classList.add("dragging");
+    window.addEventListener("blur", end);
+    window.addEventListener("pointerup", onUp, true);
+  });
+  title.addEventListener("pointermove", (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    if (e.buttons === 0) return end();
+    onMove(e.clientX - drag.px, e.clientY - drag.py);
+    drag.px = e.clientX;
+    drag.py = e.clientY;
+  });
+  title.addEventListener("pointerup", onUp);
+  title.addEventListener("pointercancel", onUp);
+  title.addEventListener("lostpointercapture", onUp);
+  return { cancel: end };
+}

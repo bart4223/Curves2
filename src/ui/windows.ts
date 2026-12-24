@@ -150,6 +150,7 @@ export class WindowsUi {
     const gap = n === 1 ? 0 : 6;
     const w = (cw - gap * (cols + 1)) / cols;
     const h = (ch - gap * (rows + 1)) / rows;
+    this.ws.windows.forEach((entry) => this.of(entry).dragger?.cancel()); // no drag may survive the new layout
     this.ws.windows.forEach((entry, i) => {
       const c = i % cols;
       const r = Math.floor(i / cols);

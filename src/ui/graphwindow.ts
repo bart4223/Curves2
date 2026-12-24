@@ -1,6 +1,6 @@
 // One graph window: a movable, resizable box with its own three canvas layers and stage.
 import type { WindowEntry } from "../core/index.ts";
-import { clear, h, observeResize } from "./dom.ts";
+import { clear, h, makeDraggable, observeResize } from "./dom.ts";
 import type { Stage } from "./stage.ts";
 import { createStage } from "./stage.ts";
 
@@ -23,6 +23,8 @@ const MIN_SIZE = 160;
 let zCounter = 1;
 
 export class GraphWindow {
+  /** Title bar drag; cancel() ends one that is still running. */
+  dragger?: { cancel(): void };
   readonly el: HTMLDivElement;
   readonly stage: Stage;
   private readonly titleEl: HTMLDivElement;
@@ -59,30 +61,16 @@ export class GraphWindow {
       if (!(e.target as HTMLElement).closest("button, input")) this.startRename();
     });
 
-    let drag: { id: number; px: number; py: number } | null = null;
     const title = this.titleEl;
-    title.addEventListener("pointerdown", (e) => {
-      if ((e.target as HTMLElement).closest("button, input") || e.button !== 0) return;
-      drag = { id: e.pointerId, px: e.clientX, py: e.clientY };
-      title.setPointerCapture(e.pointerId);
-      title.classList.add("dragging");
-    });
-    title.addEventListener("pointermove", (e) => {
-      if (!drag || drag.id !== e.pointerId) return;
-      const b = this.bounds();
-      this.setBounds({ ...b, x: b.x + e.clientX - drag.px, y: b.y + e.clientY - drag.py }, false);
-      drag.px = e.clientX;
-      drag.py = e.clientY;
-    });
-    const end = (e: PointerEvent) => {
-      if (drag && drag.id === e.pointerId) {
-        drag = null;
-        title.classList.remove("dragging");
-        hooks.onBounds();
-      }
-    };
-    title.addEventListener("pointerup", end);
-    title.addEventListener("pointercancel", end);
+    this.dragger = makeDraggable(
+      title,
+      (e) => !(e.target as HTMLElement).closest("button, input"),
+      (dx, dy) => {
+        const b = this.bounds();
+        this.setBounds({ ...b, x: b.x + dx, y: b.y + dy }, false);
+      },
+      () => hooks.onBounds(),
+    );
 
     // native resize handle: tell the app when the size changed (not for the first layout)
     observeResize(this.el, () => {

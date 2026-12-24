@@ -1,6 +1,6 @@
 // Movable panels above the graph window. Positions and open state can be saved and restored.
 import type { PanelLayout } from "../core/index.ts";
-import { h, observeResize } from "./dom.ts";
+import { h, makeDraggable, observeResize } from "./dom.ts";
 
 export interface PanelSpec {
   id: string;
@@ -23,6 +23,8 @@ export class Panel {
   readonly body: HTMLDivElement;
   readonly spec: PanelSpec;
   x = 0;
+  /** Title bar drag; cancel() ends one that is still running (e.g. when the layout changes under it). */
+  dragger?: { cancel(): void };
   y = 0;
   private opened = false;
   private placed = false;
@@ -44,28 +46,12 @@ export class Panel {
       const side = spec.dock;
       observeResize(this.el, () => host.setInset(side, this.opened ? this.el.offsetHeight : 0));
     }
-    let drag: { id: number; px: number; py: number } | null = null;
-    title.addEventListener("pointerdown", (e) => {
-      if ((e.target as HTMLElement).closest("button") || e.button !== 0 || spec.dock) return;
-      drag = { id: e.pointerId, px: e.clientX, py: e.clientY };
-      title.setPointerCapture(e.pointerId);
-      title.classList.add("dragging");
-    });
-    title.addEventListener("pointermove", (e) => {
-      if (!drag || drag.id !== e.pointerId) return;
-      this.moveTo(this.x + e.clientX - drag.px, this.y + e.clientY - drag.py);
-      drag.px = e.clientX;
-      drag.py = e.clientY;
-    });
-    const end = (e: PointerEvent) => {
-      if (drag && drag.id === e.pointerId) {
-        drag = null;
-        title.classList.remove("dragging");
-        host.changed();
-      }
-    };
-    title.addEventListener("pointerup", end);
-    title.addEventListener("pointercancel", end);
+    this.dragger = makeDraggable(
+      title,
+      (e) => !(e.target as HTMLElement).closest("button") && !spec.dock,
+      (dx, dy) => this.moveTo(this.x + dx, this.y + dy),
+      () => host.changed(),
+    );
   }
 
   get isOpen(): boolean {

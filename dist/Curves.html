@@ -2682,6 +2682,45 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     ro.observe(el);
     return ro;
   }
+  function makeDraggable(title, canStart, onMove, onEnd) {
+    let drag = null;
+    const end = () => {
+      if (!drag) return;
+      const id = drag.id;
+      drag = null;
+      title.classList.remove("dragging");
+      window.removeEventListener("blur", end);
+      window.removeEventListener("pointerup", onUp, true);
+      try {
+        title.releasePointerCapture(id);
+      } catch {
+      }
+      onEnd();
+    };
+    const onUp = (e) => {
+      if (drag && e.pointerId === drag.id) end();
+    };
+    title.addEventListener("pointerdown", (e) => {
+      if (drag) end();
+      if (e.button !== 0 || !canStart(e)) return;
+      drag = { id: e.pointerId, px: e.clientX, py: e.clientY };
+      title.setPointerCapture(e.pointerId);
+      title.classList.add("dragging");
+      window.addEventListener("blur", end);
+      window.addEventListener("pointerup", onUp, true);
+    });
+    title.addEventListener("pointermove", (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      if (e.buttons === 0) return end();
+      onMove(e.clientX - drag.px, e.clientY - drag.py);
+      drag.px = e.clientX;
+      drag.py = e.clientY;
+    });
+    title.addEventListener("pointerup", onUp);
+    title.addEventListener("pointercancel", onUp);
+    title.addEventListener("lostpointercapture", onUp);
+    return { cancel: end };
+  }
 
   // src/ui/console.ts
   var MAX_LINES = 2e3;
@@ -4067,6 +4106,8 @@ ${" ".repeat(pos)}^`)
     body;
     spec;
     x = 0;
+    /** Title bar drag; cancel() ends one that is still running (e.g. when the layout changes under it). */
+    dragger;
     y = 0;
     opened = false;
     placed = false;
@@ -4086,28 +4127,12 @@ ${" ".repeat(pos)}^`)
         const side = spec.dock;
         observeResize(this.el, () => host2.setInset(side, this.opened ? this.el.offsetHeight : 0));
       }
-      let drag = null;
-      title.addEventListener("pointerdown", (e) => {
-        if (e.target.closest("button") || e.button !== 0 || spec.dock) return;
-        drag = { id: e.pointerId, px: e.clientX, py: e.clientY };
-        title.setPointerCapture(e.pointerId);
-        title.classList.add("dragging");
-      });
-      title.addEventListener("pointermove", (e) => {
-        if (!drag || drag.id !== e.pointerId) return;
-        this.moveTo(this.x + e.clientX - drag.px, this.y + e.clientY - drag.py);
-        drag.px = e.clientX;
-        drag.py = e.clientY;
-      });
-      const end = (e) => {
-        if (drag && drag.id === e.pointerId) {
-          drag = null;
-          title.classList.remove("dragging");
-          host2.changed();
-        }
-      };
-      title.addEventListener("pointerup", end);
-      title.addEventListener("pointercancel", end);
+      this.dragger = makeDraggable(
+        title,
+        (e) => !e.target.closest("button") && !spec.dock,
+        (dx, dy) => this.moveTo(this.x + dx, this.y + dy),
+        () => host2.changed()
+      );
     }
     get isOpen() {
       return this.opened;
@@ -4708,6 +4733,8 @@ ${" ".repeat(pos)}^`)
   var MIN_SIZE = 160;
   var zCounter = 1;
   var GraphWindow = class {
+    /** Title bar drag; cancel() ends one that is still running. */
+    dragger;
     el;
     stage;
     titleEl;
@@ -4740,30 +4767,16 @@ ${" ".repeat(pos)}^`)
       this.titleEl.addEventListener("dblclick", (e) => {
         if (!e.target.closest("button, input")) this.startRename();
       });
-      let drag = null;
       const title = this.titleEl;
-      title.addEventListener("pointerdown", (e) => {
-        if (e.target.closest("button, input") || e.button !== 0) return;
-        drag = { id: e.pointerId, px: e.clientX, py: e.clientY };
-        title.setPointerCapture(e.pointerId);
-        title.classList.add("dragging");
-      });
-      title.addEventListener("pointermove", (e) => {
-        if (!drag || drag.id !== e.pointerId) return;
-        const b = this.bounds();
-        this.setBounds({ ...b, x: b.x + e.clientX - drag.px, y: b.y + e.clientY - drag.py }, false);
-        drag.px = e.clientX;
-        drag.py = e.clientY;
-      });
-      const end = (e) => {
-        if (drag && drag.id === e.pointerId) {
-          drag = null;
-          title.classList.remove("dragging");
-          hooks.onBounds();
-        }
-      };
-      title.addEventListener("pointerup", end);
-      title.addEventListener("pointercancel", end);
+      this.dragger = makeDraggable(
+        title,
+        (e) => !e.target.closest("button, input"),
+        (dx, dy) => {
+          const b = this.bounds();
+          this.setBounds({ ...b, x: b.x + dx, y: b.y + dy }, false);
+        },
+        () => hooks.onBounds()
+      );
       observeResize(this.el, () => {
         if (this.ready) hooks.onBounds();
       });
@@ -4980,6 +4993,7 @@ ${" ".repeat(pos)}^`)
       const gap = n === 1 ? 0 : 6;
       const w = (cw - gap * (cols + 1)) / cols;
       const h2 = (ch - gap * (rows + 1)) / rows;
+      this.ws.windows.forEach((entry) => this.of(entry).dragger?.cancel());
       this.ws.windows.forEach((entry, i) => {
         const c2 = i % cols;
         const r = Math.floor(i / cols);

@@ -94,3 +94,4 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-23 | Analysis: roots, extrema, derivative, tangent at the mouse, panel and console commands, ResizeObserver fix, 127 tests (Phase 6c) |
 | 2026-12-24 | Own formula curves are editable (panel field, `curve.formula`), 129 tests |
 | 2026-12-24 | Animation settings changed in the panel apply at once to a running animation, 130 tests |
+| 2026-12-24 | Dragging panels and windows can no longer get stuck (also after Arrange), curve list is not rebuilt per animation frame |
