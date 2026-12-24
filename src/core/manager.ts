@@ -6,6 +6,7 @@ import { normalizeAreas } from "./params.ts";
 import type { CurveDefinition } from "./definition.ts";
 import { nextColor, isValidColor } from "./palette.ts";
 import { View } from "./view.ts";
+import { FactorHistory } from "./history.ts";
 
 /** All handlers are optional. Events always carry the curve that really changed. */
 export interface CurveListener {
@@ -14,6 +15,8 @@ export interface CurveListener {
   curveRemoved?(curve: Curve): void;
   currentCurveChanged?(curve: Curve | null): void;
   viewChanged?(view: View): void;
+  /** Undo / redo possible or not any more (a factor change was recorded, undone or redone). */
+  historyChanged?(): void;
 }
 
 export class CurveManager {
@@ -21,6 +24,7 @@ export class CurveManager {
   private curves: Curve[] = [];
   private current: Curve | null = null;
   private listeners: CurveListener[] = [];
+  readonly history = new FactorHistory();
   private lineSize = 1;
   private counter = 0; // ids per manager, not global (keeps tests independent)
   private added = 0;
@@ -155,10 +159,37 @@ export class CurveManager {
     this.emit((l) => l.curveChanged?.(curve));
   }
 
-  setCurveParam(curve: Curve, name: string, value: number): number {
+  /** Sets a factor. `record: false` keeps it out of the undo history (animation frames). */
+  setCurveParam(curve: Curve, name: string, value: number, record = true): number {
+    const old = curve.getParam(name);
     const v = curve.setParam(name, value);
+    if (record) this.history.record({ curveId: curve.id, factor: name, from: old, to: v });
     this.emit((l) => l.curveChanged?.(curve));
+    if (record) this.emit((l) => l.historyChanged?.());
     return v;
+  }
+
+  /** Takes back the last factor change. The curve becomes the current one. Returns what was done, or null. */
+  undo(): { curve: Curve; factor: string; value: number } | null {
+    return this.step(() => this.history.undo(), (c) => c.from);
+  }
+
+  redo(): { curve: Curve; factor: string; value: number } | null {
+    return this.step(() => this.history.redo(), (c) => c.to);
+  }
+
+  private step(next: () => ReturnType<FactorHistory["undo"]>, pick: (c: { from: number; to: number }) => number): { curve: Curve; factor: string; value: number } | null {
+    for (;;) {
+      const c = next();
+      if (!c) return null;
+      const curve = this.getById(c.curveId);
+      if (!curve || !(c.factor in curve.params)) continue; // the curve or factor is gone: skip that step
+      const value = curve.setParam(c.factor, pick(c));
+      if (this.current !== curve) this.setCurrentCurve(curve);
+      this.emit((l) => l.curveChanged?.(curve));
+      this.emit((l) => l.historyChanged?.());
+      return { curve, factor: c.factor, value };
+    }
   }
 
   /** Old "Scale": units per pixel (0.1, 1, 10 in the old toolbox). */

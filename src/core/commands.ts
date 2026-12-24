@@ -9,7 +9,7 @@ import type { CurveManager } from "./manager.ts";
 import { isValidColor, palette } from "./palette.ts";
 import { SCALE_PRESETS } from "./view.ts";
 import type { AnalysisKey, AnalysisOptions } from "./analysis.ts";
-import { ANALYSIS_KEYS, clean, extremaOfCurve, rootsOfCurve, tangentAt, tangentEquation } from "./analysis.ts";
+import { ANALYSIS_KEYS, clean, extremaOfCurve, intersectionsOf, rootsOfCurve, tangentAt, tangentEquation } from "./analysis.ts";
 import type { AnimMode } from "./animation.ts";
 import { ANIM_MODES } from "./animation.ts";
 import type { WindowEntry, Workspace } from "./workspace.ts";
@@ -36,6 +36,9 @@ export interface CommandEnv {
   getGrid(w: WindowEntry): GridData;
   setGrid(w: WindowEntry, g: GridData): void;
   getAnalysis(w: WindowEntry): AnalysisOptions;
+  /** The curve the current one is compared with (id), or null. */
+  getCompare(w: WindowEntry): string | null;
+  setCompare(w: WindowEntry, curveId: string | null): void;
   setAnalysis(w: WindowEntry, key: AnalysisKey, on: boolean): void;
   resetAll(): void;
   arrangeWindows(): void;
@@ -502,6 +505,8 @@ export const commands: Command[] = [
       extrema: "Mark the minima and maxima of the current curve in the active window.",
       derivative: "Draw the derivative of the current curve (dashed).",
       tangent: "Draw the tangent of the current curve at the mouse position.",
+      difference: "Draw the difference current curve − compare curve (dotted). See analysis.compare.",
+      intersections: "Mark where the current curve meets the compare curve. See analysis.compare.",
     }[key],
     run: (env, a) => {
       const w = env.workspace.active;
@@ -523,7 +528,34 @@ export const commands: Command[] = [
       const lines = [`${c.name}, x from ${fmt(m.view.xMin)} to ${fmt(m.view.xMax)}`];
       lines.push(roots.length ? `roots: ${roots.map((r) => fmt(clean(r))).join(", ")}` : "roots: none");
       lines.push(ext.length ? `extrema: ${ext.map((e) => `${e.kind} at ${fmt(clean(e.x))} / ${fmt(clean(e.y))}`).join("; ")}` : "extrema: none");
+      const other = m.getById(env.getCompare(env.workspace.active) ?? "");
+      if (other && other !== c) {
+        const hits = intersectionsOf(c, other, m.view.xMin, m.view.xMax);
+        lines.push(hits.length ? `with ${other.name}: ${hits.map((p) => `${fmt(clean(p.x))} / ${fmt(clean(p.y))}`).join("; ")}` : `with ${other.name}: no intersections`);
+      }
       return lines.join("\n");
+    },
+  },
+  {
+    name: "analysis.compare",
+    params: [P.curveOpt],
+    description: "Compare the current curve with another one (difference, intersections). Without a curve the comparison ends.",
+    run: (env, a) => {
+      const w = env.workspace.active;
+      const m = w.manager;
+      const c = m.currentCurve;
+      if (a[0] === undefined) {
+        env.setCompare(w, null);
+        return "comparison off";
+      }
+      if (!c) throw new CommandError("there is no current curve");
+      const other = curveArg(env, a[0]);
+      if (other === c) throw new CommandError("pick another curve than the current one");
+      env.setCompare(w, other.id);
+      const hits = intersectionsOf(c, other, m.view.xMin, m.view.xMax);
+      return hits.length
+        ? `${c.name} and ${other.name} meet at ${hits.map((p) => `x = ${fmt(clean(p.x))} (y = ${fmt(clean(p.y))})`).join(", ")}`
+        : `${c.name} and ${other.name} do not meet in the visible part`;
     },
   },
   {
@@ -539,6 +571,28 @@ export const commands: Command[] = [
       return `${c.name} at x = ${fmt(x)}: y = ${fmt(t.y)}, slope ${fmt(t.slope)}, tangent ${tangentEquation(t)}`;
     },
   },
+  // ----- history of factor changes -----
+  ...(["undo", "redo"] as const).map((name): Command => ({
+    name: `history.${name}`,
+    params: [{ name: "count", kind: "number", optional: true, description: "how many steps, default 1" }],
+    description: name === "undo" ? "Take back the last factor change (also Ctrl+Z / Cmd+Z)." : "Do the last undone factor change again (also Ctrl+Shift+Z / Cmd+Shift+Z).",
+    menu: { group: "Window", label: name === "undo" ? "Undo Factor Change" : "Redo Factor Change" },
+    run: (env, a) => {
+      const n = a[0] === undefined ? 1 : Math.floor(num(a[0], "count"));
+      if (n < 1 || n > 100) throw new CommandError("count must be from 1 to 100");
+      const m = mgr(env);
+      let last: { curve: Curve; factor: string; value: number } | null = null;
+      let done = 0;
+      for (let i = 0; i < n; i++) {
+        const r = name === "undo" ? m.undo() : m.redo();
+        if (!r) break;
+        last = r;
+        done++;
+      }
+      if (!last) return name === "undo" ? "nothing to undo" : "nothing to redo";
+      return `${name === "undo" ? "undone" : "redone"} ${done} step${done === 1 ? "" : "s"}: ${last.curve.name} ${last.factor} = ${fmt(last.value)}`;
+    },
+  })),
   // ----- files, samples, panels, app -----
   {
     name: "file.open",

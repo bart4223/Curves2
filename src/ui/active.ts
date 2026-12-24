@@ -42,6 +42,9 @@ export function createActive(ws: Workspace, stageOf: (w: WindowEntry) => Stage):
         if (live()) listeners.forEach((l) => l.currentCurveChanged?.(c));
         any();
       },
+      historyChanged: () => {
+        if (live()) listeners.forEach((l) => l.historyChanged?.());
+      },
       viewChanged: (v) => {
         if (live()) listeners.forEach((l) => l.viewChanged?.(v));
         any();

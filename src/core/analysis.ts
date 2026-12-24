@@ -16,12 +16,12 @@ export interface Tangent {
   slope: number;
 }
 
-export const ANALYSIS_KEYS = ["roots", "extrema", "derivative", "tangent"] as const;
+export const ANALYSIS_KEYS = ["roots", "extrema", "derivative", "tangent", "difference", "intersections"] as const;
 export type AnalysisKey = (typeof ANALYSIS_KEYS)[number];
 export type AnalysisOptions = Record<AnalysisKey, boolean>;
 
 export function defaultAnalysis(): AnalysisOptions {
-  return { roots: false, extrema: false, derivative: false, tangent: false };
+  return { roots: false, extrema: false, derivative: false, tangent: false, difference: false, intersections: false };
 }
 
 /** Numeric noise like -8e-13 shows as 0. */
@@ -176,4 +176,34 @@ export function derivativeCurve(c: Curve): Curve {
   const f: Fn = (x) => c.valueAt(x);
   d.valueAt = (x: number) => (Number.isFinite(f(x)) ? derivativeAt(f, x) : NaN);
   return d;
+}
+
+// ---- compare two curves ----
+
+/** The difference a − b as a curve of its own (for drawing); NaN where one of them is not defined. */
+export function differenceCurve(a: Curve, b: Curve): Curve {
+  const d = Object.create(Object.getPrototypeOf(a)) as Curve;
+  Object.assign(d, a);
+  d.definition = { ...a.definition, poles: a.definition.poles || b.definition.poles };
+  d.valueAt = (x: number) => {
+    const p = a.valueAt(x);
+    const q = b.valueAt(x);
+    return Number.isFinite(p) && Number.isFinite(q) ? p - q : NaN;
+  };
+  return d;
+}
+
+export interface Intersection {
+  x: number;
+  y: number;
+}
+
+/** Where the two curves meet or touch inside [lo, hi]. */
+export function intersectionsOf(a: Curve, b: Curve, lo: number, hi: number): Intersection[] {
+  const diff = (x: number) => {
+    const p = a.valueAt(x);
+    const q = b.valueAt(x);
+    return Number.isFinite(p) && Number.isFinite(q) ? p - q : NaN;
+  };
+  return findRoots(diff, lo, hi).map((x) => ({ x, y: a.valueAt(x) }));
 }

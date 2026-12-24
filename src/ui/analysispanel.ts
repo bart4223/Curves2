@@ -1,6 +1,6 @@
 // Analysis panel: switches for roots, extrema, derivative and tangent of the current curve, plus a list of the values.
 import type { AnalysisKey, CurveManager } from "../core/index.ts";
-import { ANALYSIS_KEYS, clean, extremaOfCurve, rootsOfCurve } from "../core/index.ts";
+import { ANALYSIS_KEYS, clean, extremaOfCurve, intersectionsOf, rootsOfCurve } from "../core/index.ts";
 import { h } from "./dom.ts";
 import type { Panel } from "./panels.ts";
 import type { Stage } from "./stage.ts";
@@ -10,6 +10,8 @@ const LABELS: Record<AnalysisKey, [string, string]> = {
   extrema: ["Extrema", "Diamonds at the local minima and maxima"],
   derivative: ["Derivative", "The slope function of the curve, dashed"],
   tangent: ["Tangent at the mouse", "Tangent line and slope at the mouse position"],
+  difference: ["Difference", "Current curve minus the compare curve, dotted"],
+  intersections: ["Intersections", "Crosses where the current curve meets the compare curve"],
 };
 
 const fmt = (n: number) => Number(clean(n).toPrecision(5)).toString();
@@ -22,8 +24,31 @@ export function setupAnalysisPanel(panel: Panel, manager: CurveManager, stage: S
     boxes.set(key, box);
     return h("div", { class: "field", title: LABELS[key][1] }, h("label", { for: `ana_${key}` }, LABELS[key][0]), box);
   });
+  const cmpSel = h("select", { id: "ana_compare", title: "Curve to compare the current curve with" });
+  cmpSel.addEventListener("change", () => stage.setCompare(cmpSel.value || null));
+  const cmpRow = h("div", { class: "field", title: "Curve to compare the current curve with" }, h("label", { for: "ana_compare" }, "Compare with"), cmpSel);
   const out = h("pre", { class: "analysis-out" });
-  panel.body.append(...rows, h("h4", {}, "Visible part"), out);
+  panel.body.append(...rows.slice(0, 4), cmpRow, ...rows.slice(4), h("h4", {}, "Visible part"), out);
+
+  // The select is rebuilt only when ids, names or the current curve change, so an open list is not closed by animation frames.
+  let cmpSig = "";
+  function syncCompare(): void {
+    const cur = manager.currentCurve;
+    const others = manager.all.filter((c) => c !== cur);
+    const sig = `${cur?.id}|${others.map((c) => c.id + ":" + c.name).join(",")}`;
+    if (sig !== cmpSig) {
+      cmpSig = sig;
+      cmpSel.textContent = "";
+      cmpSel.appendChild(h("option", { value: "" }, "(none)"));
+      for (const c of others) cmpSel.appendChild(h("option", { value: c.id }, c.name));
+    }
+    let id = stage.getCompare();
+    if (id && !others.some((c) => c.id === id)) {
+      stage.setCompare(null);
+      id = null;
+    }
+    cmpSel.value = id ?? "";
+  }
 
   let queued = false;
   function refresh(): void {
@@ -33,6 +58,7 @@ export function setupAnalysisPanel(panel: Panel, manager: CurveManager, stage: S
       queued = false;
       const a = stage.getAnalysis();
       for (const [k, b] of boxes) b.checked = a[k];
+      syncCompare();
       const c = manager.currentCurve;
       if (!c) {
         out.textContent = "No curve is selected.";
@@ -47,6 +73,13 @@ export function setupAnalysisPanel(panel: Panel, manager: CurveManager, stage: S
       lines.push("", ext.length ? `Extrema (${ext.length})` : "Extrema: none");
       for (const e of ext.slice(0, 12)) lines.push(`  ${e.kind}  x = ${fmt(e.x)}, y = ${fmt(e.y)}`);
       if (ext.length > 12) lines.push(`  … ${ext.length - 12} more`);
+      const other = manager.all.find((o) => o.id === stage.getCompare());
+      if (other && other !== c) {
+        const pts = intersectionsOf(c, other, v.xMin, v.xMax);
+        lines.push("", pts.length ? `Intersections with ${other.name} (${pts.length})` : `Intersections with ${other.name}: none`);
+        for (const q of pts.slice(0, 12)) lines.push(`  x = ${fmt(q.x)}, y = ${fmt(q.y)}`);
+        if (pts.length > 12) lines.push(`  … ${pts.length - 12} more`);
+      }
       out.textContent = lines.join("\n");
     });
   }

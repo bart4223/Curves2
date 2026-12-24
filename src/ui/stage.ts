@@ -3,7 +3,7 @@ import { observeResize } from "./dom.ts";
 import { isDark } from "./theme.ts";
 import type { Curve, CurveManager } from "../core/index.ts";
 import type { AnalysisKey, AnalysisOptions, Extremum } from "../core/index.ts";
-import { axisTicks, defaultAnalysis, derivativeCurve, extremaOfCurve, formatTick, positionDecimals, resolveColor, rootsOfCurve, sampleCurve, tangentAt } from "../core/index.ts";
+import { axisTicks, defaultAnalysis, derivativeCurve, differenceCurve, intersectionsOf, extremaOfCurve, formatTick, positionDecimals, resolveColor, rootsOfCurve, sampleCurve, tangentAt } from "../core/index.ts";
 
 interface Theme {
   dark: boolean;
@@ -26,6 +26,9 @@ export interface Stage {
   getAnalysis(): AnalysisOptions;
   setAnalysis(key: AnalysisKey, on: boolean): void;
   onAnalysisChange(cb: () => void): void;
+  /** The curve the current one is compared with (id), or null. */
+  getCompare(): string | null;
+  setCompare(id: string | null): void;
 }
 
 function readTheme(): Theme {
@@ -56,6 +59,8 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
   const gridListeners: Array<() => void> = [];
   const analysis = defaultAnalysis();
   const analysisListeners: Array<() => void> = [];
+  let compareId: string | null = null;
+  let hits: { key: string; points: Array<{ x: number; y: number }> } | null = null;
   let marks: { key: string; roots: number[]; extrema: Extremum[] } | null = null;
 
   // ---- ticker: draws only what is dirty, once per frame, and sleeps otherwise ----
@@ -241,7 +246,7 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
   /** Derivative (dashed), roots (rings on the x axis) and extrema (diamonds) of the current curve. */
   function drawAnalysis(ctx: CanvasRenderingContext2D): void {
     const c = manager.currentCurve;
-    if (!c || !(analysis.derivative || analysis.roots || analysis.extrema)) return;
+    if (!c || !(analysis.derivative || analysis.roots || analysis.extrema || analysis.difference || analysis.intersections)) return;
     const view = manager.view;
     const col = resolveColor(c.color, theme.dark);
     if (analysis.derivative) {
@@ -252,6 +257,31 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
       strokeCurve(ctx, derivativeCurve(c));
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
+    }
+    const other = compareId ? manager.getById(compareId) : undefined;
+    if (other && other !== c && analysis.difference) {
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.8;
+      ctx.lineWidth = Math.max(1.5, c.lineSize);
+      ctx.setLineDash([2, 4]);
+      strokeCurve(ctx, differenceCurve(c, other));
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+    if (other && other !== c && analysis.intersections) {
+      const key = `${c.id}|${c.formula}|${JSON.stringify(c.params)}|${JSON.stringify(c.areas)}|${other.id}|${other.formula}|${JSON.stringify(other.params)}|${JSON.stringify(other.areas)}|${view.xMin}|${view.xMax}`;
+      if (!hits || hits.key !== key) hits = { key, points: intersectionsOf(c, other, view.xMin, view.xMax) };
+      ctx.strokeStyle = theme.text;
+      ctx.lineWidth = 2;
+      for (const q of hits.points) {
+        const p = view.toPixel(q.x, q.y);
+        ctx.beginPath();
+        ctx.moveTo(p.x - 5, p.y - 5);
+        ctx.lineTo(p.x + 5, p.y + 5);
+        ctx.moveTo(p.x + 5, p.y - 5);
+        ctx.lineTo(p.x - 5, p.y + 5);
+        ctx.stroke();
+      }
     }
     if (analysis.roots || analysis.extrema) {
       const key = `${c.id}|${c.formula}|${JSON.stringify(c.params)}|${JSON.stringify(c.areas)}|${view.xMin}|${view.xMax}`;
@@ -436,5 +466,12 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
       for (const cb of analysisListeners) cb();
     },
     onAnalysisChange: (cb) => analysisListeners.push(cb),
+    getCompare: () => compareId,
+    setCompare(id) {
+      if (compareId === id) return;
+      compareId = id;
+      invalidate({ curves: true, top: true });
+      for (const cb of analysisListeners) cb();
+    },
   };
 }

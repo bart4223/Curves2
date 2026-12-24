@@ -1,7 +1,8 @@
 // Animation of factors. One shared ticker drives the animators of all windows; the panel edits the active window's.
-import type { AnimConfig, AnimControl, AnimMode, CurveManager, Curve, Workspace } from "../core/index.ts";
+import type { AnimDefaults, AnimConfig, AnimControl, AnimMode, CurveManager, Curve, Workspace } from "../core/index.ts";
 import { ANIM_MODES, Animator, checkAnimConfig, CommandError, factorsOf } from "../core/index.ts";
 import { h, clear } from "./dom.ts";
+import type { AppState } from "./appstate.ts";
 import type { Panel } from "./panels.ts";
 
 interface Entry {
@@ -64,7 +65,7 @@ export class AnimationUi {
   private apply(windowId: string, e: Entry): void {
     const c = this.curveOf(windowId, e);
     if (!c) return;
-    this.ws.getById(windowId)?.manager.setCurveParam(c, e.anim.config.factor, e.anim.value);
+    this.ws.getById(windowId)?.manager.setCurveParam(c, e.anim.config.factor, e.anim.value, false);
   }
 
   /** Checks the settings against the current curve; returns the curve and the config. */
@@ -181,7 +182,7 @@ export class AnimationUi {
   }
 }
 
-export function setupAnimationPanel(panel: Panel, anim: AnimationUi, manager: CurveManager): void {
+export function setupAnimationPanel(panel: Panel, anim: AnimationUi, manager: CurveManager, app: AppState): void {
   const factor = h("select", { title: "Factor of the current curve" });
   const num = (v: number, title: string) => h("input", { type: "number", step: "any", class: "num", value: String(v), title });
   const from = num(-5, "Start value");
@@ -243,10 +244,18 @@ export function setupAnimationPanel(panel: Panel, anim: AnimationUi, manager: Cu
       const p = factorsOf(c.definition)[0];
       if (p && !factor.value) factor.value = p.name;
       const pd = factorsOf(c.definition).find((x) => x.name === factor.value);
-      if (pd) {
+      const d = app.anim;
+      // the last used range, as far as the factor allows it; otherwise the range of the factor
+      const fits = !pd || ((pd.min === undefined || (d.from >= pd.min && d.to >= pd.min)) && (pd.max === undefined || (d.from <= pd.max && d.to <= pd.max)));
+      if (fits) {
+        from.value = String(d.from);
+        to.value = String(d.to);
+      } else if (pd) {
         from.value = String(Math.max(pd.min ?? -5, -5));
         to.value = String(Math.min(pd.max ?? 5, 5));
       }
+      seconds.value = String(d.seconds);
+      mode.value = d.mode;
       say(`Animates a factor of ${c.name}.`);
     }
   }
@@ -256,7 +265,21 @@ export function setupAnimationPanel(panel: Panel, anim: AnimationUi, manager: Cu
     if (!e || e.curveId !== manager.currentCurve?.id) return;
     attempt(() => anim.update(factor.value, Number(from.value), Number(to.value), Number(seconds.value), mode.value as AnimMode));
   };
-  for (const el of [from, to, seconds]) el.addEventListener("input", live);
+  /** The values are remembered for the next visit (only valid ones). */
+  const remember = () => {
+    const f = Number(from.value);
+    const t = Number(to.value);
+    const sec = Number(seconds.value);
+    const part: Partial<AnimDefaults> = { mode: mode.value as AnimMode };
+    if (from.value.trim() !== "" && to.value.trim() !== "" && Number.isFinite(f) && Number.isFinite(t) && f !== t) Object.assign(part, { from: f, to: t });
+    if (seconds.value.trim() !== "" && sec >= 0.1 && sec <= 600) part.seconds = sec;
+    app.setAnim(part);
+  };
+  for (const el of [from, to, seconds]) {
+    el.addEventListener("input", remember);
+    el.addEventListener("input", live);
+  }
+  mode.addEventListener("change", remember);
   mode.addEventListener("change", live);
   factor.addEventListener("change", () => {
     const c = manager.currentCurve;
@@ -265,6 +288,7 @@ export function setupAnimationPanel(panel: Panel, anim: AnimationUi, manager: Cu
       from.value = String(Math.max(pd.min ?? -5, -5));
       to.value = String(Math.min(pd.max ?? 5, 5));
     }
+    remember();
     live();
   });
 

@@ -87,3 +87,25 @@ test("on curves: areas are respected, the derivative curve follows the factors",
   c.setParam("a", 2);
   near(d.valueAt(3), 12, 1e-5);
 });
+
+test("compare two curves: difference and intersections", async () => {
+  const { differenceCurve, intersectionsOf } = await import("../src/core/index.ts");
+  const p = new Curve("c1", "P", getDefinition("poly2")!);
+  p.setParam("a", 1); p.setParam("b", 0); p.setParam("c", 0); // x²
+  const l = new Curve("c2", "L", getDefinition("poly1")!);
+  l.setParam("a", 1); l.setParam("b", 2); // x + 2
+  const pts = intersectionsOf(p, l, -10, 10);
+  assert.equal(pts.length, 2);
+  near(pts[0]!.x, -1, 1e-5); near(pts[0]!.y, 1, 1e-5);
+  near(pts[1]!.x, 2, 1e-5); near(pts[1]!.y, 4, 1e-5);
+  const d = differenceCurve(p, l);
+  near(d.valueAt(3), 9 - 5);
+  assert.ok(Number.isNaN(differenceCurve(p, l).valueAt(NaN)));
+  l.areas = [{ min: 0, max: 10 }]; // L exists only for x >= 0
+  assert.equal(intersectionsOf(p, l, -10, 10).length, 1);
+  assert.ok(Number.isNaN(differenceCurve(p, l).valueAt(-3)));
+  // parallel lines never meet, identical curves are not reported as a pile of points
+  const m1 = new Curve("c3", "M", getDefinition("poly1")!); m1.setParam("a", 1); m1.setParam("b", 5);
+  const m2 = new Curve("c4", "N", getDefinition("poly1")!); m2.setParam("a", 1); m2.setParam("b", 2);
+  assert.deepEqual(intersectionsOf(m1, m2, -10, 10), []);
+});

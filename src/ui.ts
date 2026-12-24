@@ -9,7 +9,7 @@ import { setupAnalysisPanel } from "./ui/analysispanel.ts";
 import { AnimationUi, setupAnimationPanel } from "./ui/animation.ts";
 import { setupAddPanel } from "./ui/add.ts";
 import { createActive } from "./ui/active.ts";
-import { setupControl } from "./ui/control.ts";
+import { describeStep, setupControl } from "./ui/control.ts";
 import { setupCurvePanel } from "./ui/curveprops.ts";
 import { setupEditor } from "./ui/editor.ts";
 import { setupHelpPanel } from "./ui/help.ts";
@@ -83,6 +83,19 @@ app.onChange(save);
 addEventListener("pagehide", () => store.flush());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") store.flush();
+});
+
+// Ctrl/Cmd+Z takes back the last factor change, with Shift (or Ctrl+Y) it does it again; text fields keep their own undo
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  const k = e.key.toLowerCase();
+  if (k !== "z" && k !== "y") return;
+  e.preventDefault();
+  const redo = k === "y" || e.shiftKey;
+  const r = redo ? manager.redo() : manager.undo();
+  windows.onMessage?.(describeStep(r, redo ? "redone" : "undone", redo ? "nothing to redo" : "nothing to undo"));
 });
 
 host.get("control").show();

@@ -11,10 +11,13 @@ function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]
   const seq = [0.5];
   const animLog: string[] = [];
   const analysisState = new Map<string, AnalysisOptions>();
+  const compareState = new Map<string, string | null>();
   const theme = { mode: "auto" as "auto" | "light" | "dark", system: false };
   return {
     animLog,
     getAnalysis: (w) => analysisState.get(w.id) ?? defaultAnalysis(),
+    getCompare: (w) => compareState.get(w.id) ?? null,
+    setCompare: (w, id) => void compareState.set(w.id, id),
     setAnalysis: (w, k, on) => void analysisState.set(w.id, { ...(analysisState.get(w.id) ?? defaultAnalysis()), [k]: on }),
     anim: {
       start: (f, a, b, sec, m) => (animLog.push(`start ${f} ${a} ${b} ${sec} ${m}`), "started"),
@@ -328,4 +331,32 @@ test("curve.formula edits an own formula and refuses families", async () => {
   await assert.rejects(() => run("curve.formula F a*"), /position/);
   await run("curve.add poly1 L");
   await assert.rejects(() => run("curve.formula L x"), /only own formulas/);
+});
+
+test("history and compare commands", async () => {
+  const env = makeEnv();
+  const run = (l: string) => runLine(env, l);
+  await run("curve.add poly1 A");
+  await run("curve.add poly2 B");
+  await run("curve.param B a 1");
+  await run("curve.param B b 0");
+  await run("curve.param B c 0");
+  await run("curve.param A a 1");
+  await run("curve.param A b 0");
+  await run("curve.param A a 3");
+  await run("curve.param A b 2");
+  assert.match(await run("history.undo"), /undone 1 step: A b = 0/);
+  assert.match(await run("history.redo"), /redone 1 step: A b = 2/);
+  assert.match(await run("history.undo 2"), /undone 2 steps: A a = 1/);
+  assert.equal(await run("history.undo 0").catch((e: Error) => e.message), "count must be from 1 to 100");
+  await run("history.redo 100");
+  assert.equal(await run("history.redo"), "nothing to redo");
+  // compare: 3x + 2 against x²
+  await run("curve.select A");
+  const msg = await run("analysis.compare B");
+  assert.match(msg, /x = -0\.561553 .*x = 3\.56155/);
+  assert.match(await run("analysis.list"), /with B: -0\.561553 \/ 0\.315342; 3\.56155 \/ 12\.6847/);
+  assert.equal(await run("analysis.difference on"), "difference on");
+  assert.equal(await run("analysis.compare"), "comparison off");
+  await assert.rejects(() => run("analysis.compare A"), /another curve/);
 });

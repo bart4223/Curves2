@@ -44,7 +44,7 @@ Author: Bart4223
 README.md
 ToDo.md
 package.json, tsconfig.json
-src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings, workspace, workspacefile, commands, formula
+src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings, workspace, workspacefile, commands, formula, animation, analysis, history
 src/ui.ts        entry point
 src/ui/          stage, graphwindow, windows, active, panels, storage, fileio, control, add, curveprops, managerprops, editor, help (console follows in Phase 5)
 src/page.html    page and styles
@@ -58,6 +58,7 @@ tools/check_phase5.py  browser check (console, commands, modern look, restore, M
 tools/check_phase6.py  browser check (more families, own formula)
 tools/check_phase6b.py browser check (animation)
 tools/check_phase6c.py browser check (analysis)
+tools/check_phase6d.py browser check (undo/redo, compare)
 tools/make_gifs.py
 ```
 
@@ -97,3 +98,4 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-24 | Dragging panels and windows can no longer get stuck (also after Arrange), curve list is not rebuilt per animation frame |
 | 2026-12-24 | Animation mode, speed and range are saved with the app settings, 131 tests |
 | 2026-12-24 | Settings store: newer copy wins, failed writes are repeated, unreadable database is not overwritten (Restore on start was getting lost), 132 tests |
+| 2026-12-24 | Undo / Redo of factor changes (buttons, Ctrl/Cmd+Z, `history.*`), compare two curves: difference and intersections, 139 tests (Phase 6d) |

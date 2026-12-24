@@ -2,7 +2,12 @@
 import asyncio, os
 from playwright.async_api import async_playwright
 
-URL = "file://" + os.path.abspath("dist/Curves.html")
+# file:// pages sometimes lose localStorage across a reload in headless Chromium, so the page is served over http
+import http.server, threading, functools
+_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=os.path.abspath("dist")))
+_srv.RequestHandlerClass.log_message = lambda *a, **k: None
+threading.Thread(target=_srv.serve_forever, daemon=True).start()
+URL = f"http://127.0.0.1:{_srv.server_address[1]}/Curves.html"
 fails = []
 def ok(c, m):
     print(("ok   " if c else "FAIL ") + m)
@@ -31,6 +36,7 @@ async def main():
         async def open_page():
             await pg.goto(URL)
             await pg.wait_for_function("document.documentElement.dataset.ready==='1'")
+            await pg.wait_for_timeout(400)  # the settings load finishes after the ready flag
         async def setflags(**kw):
             await pg.evaluate("(k) => localStorage.setItem('fakefail', JSON.stringify(k))", kw)
         ev = pg.evaluate

@@ -7,6 +7,11 @@ import { getDownloads } from "./fileio.ts";
 import type { PanelHost } from "./panels.ts";
 import type { WindowsUi } from "./windows.ts";
 
+/** Text for the message line after an undo or redo. */
+export function describeStep(r: { curve: { name: string }; factor: string; value: number } | null, did: string, none: string): string {
+  return r ? `${did}: ${r.curve.name} ${r.factor} = ${Number(r.value.toPrecision(6))}` : none;
+}
+
 export function setupControl(host: PanelHost, manager: CurveManager, windows: WindowsUi, files: FileActions): (text: string) => void {
   const panel = host.get("control");
   const ws = windows.ws;
@@ -40,10 +45,21 @@ export function setupControl(host: PanelHost, manager: CurveManager, windows: Wi
     if (id) say(files.openSample(id, inNew.checked));
   });
 
+  const undoBtn = h("button", { title: "Take back the last factor change (Ctrl+Z / Cmd+Z)" }, "Undo");
+  const redoBtn = h("button", { title: "Do the last undone factor change again (Ctrl+Shift+Z / Cmd+Shift+Z)" }, "Redo");
+  undoBtn.addEventListener("click", () => say(describeStep(manager.undo(), "undone", "nothing to undo")));
+  redoBtn.addEventListener("click", () => say(describeStep(manager.redo(), "redone", "nothing to redo")));
+  const syncHistory = () => {
+    undoBtn.disabled = !manager.history.canUndo;
+    redoBtn.disabled = !manager.history.canRedo;
+  };
+
   panel.body.append(
     h("div", { class: "buttons" },
       h("button", { class: "primary", onclick: show("add"), title: "Add a new curve to the active window" }, "Add"),
       h("button", { onclick: () => manager.removeCurrentCurve(), title: "Remove the current curve" }, "Remove"),
+      undoBtn,
+      redoBtn,
       combo,
       h("button", { onclick: show("curve"), title: "Properties of the current curve" }, "…"),
       h("button", { onclick: show("manager"), title: "Properties of the active window: line size, grid, scale" }, "Props"),
@@ -89,7 +105,9 @@ export function setupControl(host: PanelHost, manager: CurveManager, windows: Wi
     for (const w of ws.windows) winCombo.appendChild(h("option", { value: w.id }, w.name));
     winCombo.value = ws.active.id;
   }
-  manager.addListener({ curveAdded: syncCurves, curveRemoved: syncCurves, curveChanged: syncCurves, currentCurveChanged: syncCurves });
+  manager.addListener({ curveAdded: syncCurves, curveRemoved: syncCurves, curveChanged: syncCurves, currentCurveChanged: syncCurves, historyChanged: syncHistory });
+  ws.addListener({ activeChanged: syncHistory });
+  syncHistory();
   ws.addListener({ windowAdded: syncWindows, windowRemoved: syncWindows, windowRenamed: syncWindows, windowMoved: syncWindows, activeChanged: syncWindows });
   syncCurves();
   syncWindows();

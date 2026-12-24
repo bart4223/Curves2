@@ -15,3 +15,4 @@ export * from "./workspacefile.ts";
 export * from "./animation.ts";
 export * from "./commands.ts";
 export * from "./analysis.ts";
+export * from "./history.ts";

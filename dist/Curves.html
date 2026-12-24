@@ -763,12 +763,73 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     return segments;
   }
 
+  // src/core/history.ts
+  var FactorHistory = class {
+    undoStack = [];
+    redoStack = [];
+    now;
+    mergeMs;
+    max;
+    constructor(now = () => Date.now(), mergeMs = 800, max = 200) {
+      this.now = now;
+      this.mergeMs = mergeMs;
+      this.max = max;
+    }
+    get canUndo() {
+      return this.undoStack.length > 0;
+    }
+    get canRedo() {
+      return this.redoStack.length > 0;
+    }
+    get undoCount() {
+      return this.undoStack.length;
+    }
+    get redoCount() {
+      return this.redoStack.length;
+    }
+    /** A new change: it ends the redo line. A change of the same factor right after the last one extends that step. */
+    record(c2) {
+      if (c2.from === c2.to) return;
+      const t = this.now();
+      this.redoStack = [];
+      const last = this.undoStack[this.undoStack.length - 1];
+      if (last && last.curveId === c2.curveId && last.factor === c2.factor && t - last.at < this.mergeMs) {
+        last.to = c2.to;
+        last.at = t;
+        if (last.to === last.from) this.undoStack.pop();
+        return;
+      }
+      this.undoStack.push({ ...c2, at: t });
+      if (this.undoStack.length > this.max) this.undoStack.shift();
+    }
+    /** The last step, which moves to the redo line. The caller applies `from`. */
+    undo() {
+      const e = this.undoStack.pop();
+      if (!e) return null;
+      this.redoStack.push(e);
+      return { curveId: e.curveId, factor: e.factor, from: e.from, to: e.to };
+    }
+    /** The last undone step, which moves back. The caller applies `to`. */
+    redo() {
+      const e = this.redoStack.pop();
+      if (!e) return null;
+      e.at = -Infinity;
+      this.undoStack.push(e);
+      return { curveId: e.curveId, factor: e.factor, from: e.from, to: e.to };
+    }
+    clear() {
+      this.undoStack = [];
+      this.redoStack = [];
+    }
+  };
+
   // src/core/manager.ts
   var CurveManager = class {
     view;
     curves = [];
     current = null;
     listeners = [];
+    history = new FactorHistory();
     lineSize = 1;
     counter = 0;
     // ids per manager, not global (keeps tests independent)
@@ -880,10 +941,34 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       curve.areas = clean2;
       this.emit((l) => l.curveChanged?.(curve));
     }
-    setCurveParam(curve, name, value) {
+    /** Sets a factor. `record: false` keeps it out of the undo history (animation frames). */
+    setCurveParam(curve, name, value, record = true) {
+      const old = curve.getParam(name);
       const v = curve.setParam(name, value);
+      if (record) this.history.record({ curveId: curve.id, factor: name, from: old, to: v });
       this.emit((l) => l.curveChanged?.(curve));
+      if (record) this.emit((l) => l.historyChanged?.());
       return v;
+    }
+    /** Takes back the last factor change. The curve becomes the current one. Returns what was done, or null. */
+    undo() {
+      return this.step(() => this.history.undo(), (c2) => c2.from);
+    }
+    redo() {
+      return this.step(() => this.history.redo(), (c2) => c2.to);
+    }
+    step(next, pick) {
+      for (; ; ) {
+        const c2 = next();
+        if (!c2) return null;
+        const curve = this.getById(c2.curveId);
+        if (!curve || !(c2.factor in curve.params)) continue;
+        const value = curve.setParam(c2.factor, pick(c2));
+        if (this.current !== curve) this.setCurrentCurve(curve);
+        this.emit((l) => l.curveChanged?.(curve));
+        this.emit((l) => l.historyChanged?.());
+        return { curve, factor: c2.factor, value };
+      }
     }
     /** Old "Scale": units per pixel (0.1, 1, 10 in the old toolbox). */
     setScale(scale) {
@@ -1626,9 +1711,9 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
   }
 
   // src/core/analysis.ts
-  var ANALYSIS_KEYS = ["roots", "extrema", "derivative", "tangent"];
+  var ANALYSIS_KEYS = ["roots", "extrema", "derivative", "tangent", "difference", "intersections"];
   function defaultAnalysis() {
-    return { roots: false, extrema: false, derivative: false, tangent: false };
+    return { roots: false, extrema: false, derivative: false, tangent: false, difference: false, intersections: false };
   }
   function clean(v) {
     return Math.abs(v) < 1e-9 ? 0 : v;
@@ -1758,6 +1843,25 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     const f = (x) => c2.valueAt(x);
     d.valueAt = (x) => Number.isFinite(f(x)) ? derivativeAt(f, x) : NaN;
     return d;
+  }
+  function differenceCurve(a, b) {
+    const d = Object.create(Object.getPrototypeOf(a));
+    Object.assign(d, a);
+    d.definition = { ...a.definition, poles: a.definition.poles || b.definition.poles };
+    d.valueAt = (x) => {
+      const p = a.valueAt(x);
+      const q = b.valueAt(x);
+      return Number.isFinite(p) && Number.isFinite(q) ? p - q : NaN;
+    };
+    return d;
+  }
+  function intersectionsOf(a, b, lo, hi) {
+    const diff = (x) => {
+      const p = a.valueAt(x);
+      const q = b.valueAt(x);
+      return Number.isFinite(p) && Number.isFinite(q) ? p - q : NaN;
+    };
+    return findRoots(diff, lo, hi).map((x) => ({ x, y: a.valueAt(x) }));
   }
 
   // src/core/commands.ts
@@ -2156,7 +2260,9 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         roots: "Mark the roots of the current curve in the active window.",
         extrema: "Mark the minima and maxima of the current curve in the active window.",
         derivative: "Draw the derivative of the current curve (dashed).",
-        tangent: "Draw the tangent of the current curve at the mouse position."
+        tangent: "Draw the tangent of the current curve at the mouse position.",
+        difference: "Draw the difference current curve \u2212 compare curve (dotted). See analysis.compare.",
+        intersections: "Mark where the current curve meets the compare curve. See analysis.compare."
       }[key],
       run: (env2, a) => {
         const w = env2.workspace.active;
@@ -2178,7 +2284,32 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         const lines = [`${c2.name}, x from ${fmt(m.view.xMin)} to ${fmt(m.view.xMax)}`];
         lines.push(roots.length ? `roots: ${roots.map((r) => fmt(clean(r))).join(", ")}` : "roots: none");
         lines.push(ext.length ? `extrema: ${ext.map((e) => `${e.kind} at ${fmt(clean(e.x))} / ${fmt(clean(e.y))}`).join("; ")}` : "extrema: none");
+        const other = m.getById(env2.getCompare(env2.workspace.active) ?? "");
+        if (other && other !== c2) {
+          const hits = intersectionsOf(c2, other, m.view.xMin, m.view.xMax);
+          lines.push(hits.length ? `with ${other.name}: ${hits.map((p) => `${fmt(clean(p.x))} / ${fmt(clean(p.y))}`).join("; ")}` : `with ${other.name}: no intersections`);
+        }
         return lines.join("\n");
+      }
+    },
+    {
+      name: "analysis.compare",
+      params: [P.curveOpt],
+      description: "Compare the current curve with another one (difference, intersections). Without a curve the comparison ends.",
+      run: (env2, a) => {
+        const w = env2.workspace.active;
+        const m = w.manager;
+        const c2 = m.currentCurve;
+        if (a[0] === void 0) {
+          env2.setCompare(w, null);
+          return "comparison off";
+        }
+        if (!c2) throw new CommandError("there is no current curve");
+        const other = curveArg(env2, a[0]);
+        if (other === c2) throw new CommandError("pick another curve than the current one");
+        env2.setCompare(w, other.id);
+        const hits = intersectionsOf(c2, other, m.view.xMin, m.view.xMax);
+        return hits.length ? `${c2.name} and ${other.name} meet at ${hits.map((p) => `x = ${fmt(clean(p.x))} (y = ${fmt(clean(p.y))})`).join(", ")}` : `${c2.name} and ${other.name} do not meet in the visible part`;
       }
     },
     {
@@ -2194,6 +2325,28 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         return `${c2.name} at x = ${fmt(x)}: y = ${fmt(t.y)}, slope ${fmt(t.slope)}, tangent ${tangentEquation(t)}`;
       }
     },
+    // ----- history of factor changes -----
+    ...["undo", "redo"].map((name) => ({
+      name: `history.${name}`,
+      params: [{ name: "count", kind: "number", optional: true, description: "how many steps, default 1" }],
+      description: name === "undo" ? "Take back the last factor change (also Ctrl+Z / Cmd+Z)." : "Do the last undone factor change again (also Ctrl+Shift+Z / Cmd+Shift+Z).",
+      menu: { group: "Window", label: name === "undo" ? "Undo Factor Change" : "Redo Factor Change" },
+      run: (env2, a) => {
+        const n = a[0] === void 0 ? 1 : Math.floor(num(a[0], "count"));
+        if (n < 1 || n > 100) throw new CommandError("count must be from 1 to 100");
+        const m = mgr(env2);
+        let last = null;
+        let done = 0;
+        for (let i = 0; i < n; i++) {
+          const r = name === "undo" ? m.undo() : m.redo();
+          if (!r) break;
+          last = r;
+          done++;
+        }
+        if (!last) return name === "undo" ? "nothing to undo" : "nothing to redo";
+        return `${name === "undo" ? "undone" : "redone"} ${done} step${done === 1 ? "" : "s"}: ${last.curve.name} ${last.factor} = ${fmt(last.value)}`;
+      }
+    })),
     // ----- files, samples, panels, app -----
     {
       name: "file.open",
@@ -2645,6 +2798,8 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       setGrid: (w, g) => windows2.of(w).stage.setGrid(g.show, g.alt),
       getAnalysis: (w) => windows2.of(w).stage.getAnalysis(),
       setAnalysis: (w, k, on) => windows2.of(w).stage.setAnalysis(k, on),
+      getCompare: (w) => windows2.of(w).stage.getCompare(),
+      setCompare: (w, id) => windows2.of(w).stage.setCompare(id),
       arrangeWindows: () => windows2.arrange(),
       resetAll: () => {
         windows2.applyWorkspace(startWorkspace());
@@ -3008,7 +3163,9 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     roots: ["Roots", "Rings on the x axis where the curve crosses or touches it"],
     extrema: ["Extrema", "Diamonds at the local minima and maxima"],
     derivative: ["Derivative", "The slope function of the curve, dashed"],
-    tangent: ["Tangent at the mouse", "Tangent line and slope at the mouse position"]
+    tangent: ["Tangent at the mouse", "Tangent line and slope at the mouse position"],
+    difference: ["Difference", "Current curve minus the compare curve, dotted"],
+    intersections: ["Intersections", "Crosses where the current curve meets the compare curve"]
   };
   var fmt2 = (n) => Number(clean(n).toPrecision(5)).toString();
   function setupAnalysisPanel(panel, manager2, stage2, onSwitch) {
@@ -3019,8 +3176,29 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       boxes.set(key, box);
       return h("div", { class: "field", title: LABELS[key][1] }, h("label", { for: `ana_${key}` }, LABELS[key][0]), box);
     });
+    const cmpSel = h("select", { id: "ana_compare", title: "Curve to compare the current curve with" });
+    cmpSel.addEventListener("change", () => stage2.setCompare(cmpSel.value || null));
+    const cmpRow = h("div", { class: "field", title: "Curve to compare the current curve with" }, h("label", { for: "ana_compare" }, "Compare with"), cmpSel);
     const out = h("pre", { class: "analysis-out" });
-    panel.body.append(...rows, h("h4", {}, "Visible part"), out);
+    panel.body.append(...rows.slice(0, 4), cmpRow, ...rows.slice(4), h("h4", {}, "Visible part"), out);
+    let cmpSig = "";
+    function syncCompare() {
+      const cur = manager2.currentCurve;
+      const others = manager2.all.filter((c2) => c2 !== cur);
+      const sig = `${cur?.id}|${others.map((c2) => c2.id + ":" + c2.name).join(",")}`;
+      if (sig !== cmpSig) {
+        cmpSig = sig;
+        cmpSel.textContent = "";
+        cmpSel.appendChild(h("option", { value: "" }, "(none)"));
+        for (const c2 of others) cmpSel.appendChild(h("option", { value: c2.id }, c2.name));
+      }
+      let id = stage2.getCompare();
+      if (id && !others.some((c2) => c2.id === id)) {
+        stage2.setCompare(null);
+        id = null;
+      }
+      cmpSel.value = id ?? "";
+    }
     let queued = false;
     function refresh() {
       if (queued || !panel.isOpen) return;
@@ -3029,6 +3207,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         queued = false;
         const a = stage2.getAnalysis();
         for (const [k, b] of boxes) b.checked = a[k];
+        syncCompare();
         const c2 = manager2.currentCurve;
         if (!c2) {
           out.textContent = "No curve is selected.";
@@ -3043,6 +3222,13 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         lines.push("", ext.length ? `Extrema (${ext.length})` : "Extrema: none");
         for (const e of ext.slice(0, 12)) lines.push(`  ${e.kind}  x = ${fmt2(e.x)}, y = ${fmt2(e.y)}`);
         if (ext.length > 12) lines.push(`  \u2026 ${ext.length - 12} more`);
+        const other = manager2.all.find((o) => o.id === stage2.getCompare());
+        if (other && other !== c2) {
+          const pts = intersectionsOf(c2, other, v.xMin, v.xMax);
+          lines.push("", pts.length ? `Intersections with ${other.name} (${pts.length})` : `Intersections with ${other.name}: none`);
+          for (const q of pts.slice(0, 12)) lines.push(`  x = ${fmt2(q.x)}, y = ${fmt2(q.y)}`);
+          if (pts.length > 12) lines.push(`  \u2026 ${pts.length - 12} more`);
+        }
         out.textContent = lines.join("\n");
       });
     }
@@ -3100,7 +3286,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     apply(windowId, e) {
       const c2 = this.curveOf(windowId, e);
       if (!c2) return;
-      this.ws.getById(windowId)?.manager.setCurveParam(c2, e.anim.config.factor, e.anim.value);
+      this.ws.getById(windowId)?.manager.setCurveParam(c2, e.anim.config.factor, e.anim.value, false);
     }
     /** Checks the settings against the current curve; returns the curve and the config. */
     check(factor2, from, to, seconds, mode) {
@@ -3515,6 +3701,9 @@ ${" ".repeat(pos)}^`)
           if (live()) listeners.forEach((l) => l.currentCurveChanged?.(c2));
           any();
         },
+        historyChanged: () => {
+          if (live()) listeners.forEach((l) => l.historyChanged?.());
+        },
         viewChanged: (v) => {
           if (live()) listeners.forEach((l) => l.viewChanged?.(v));
           any();
@@ -3573,6 +3762,9 @@ ${" ".repeat(pos)}^`)
   }
 
   // src/ui/control.ts
+  function describeStep(r, did, none) {
+    return r ? `${did}: ${r.curve.name} ${r.factor} = ${Number(r.value.toPrecision(6))}` : none;
+  }
   function setupControl(host2, manager2, windows2, files2) {
     const panel = host2.get("control");
     const ws2 = windows2.ws;
@@ -3601,12 +3793,22 @@ ${" ".repeat(pos)}^`)
       sampleSel.value = "";
       if (id) say(files2.openSample(id, inNew.checked));
     });
+    const undoBtn = h("button", { title: "Take back the last factor change (Ctrl+Z / Cmd+Z)" }, "Undo");
+    const redoBtn = h("button", { title: "Do the last undone factor change again (Ctrl+Shift+Z / Cmd+Shift+Z)" }, "Redo");
+    undoBtn.addEventListener("click", () => say(describeStep(manager2.undo(), "undone", "nothing to undo")));
+    redoBtn.addEventListener("click", () => say(describeStep(manager2.redo(), "redone", "nothing to redo")));
+    const syncHistory = () => {
+      undoBtn.disabled = !manager2.history.canUndo;
+      redoBtn.disabled = !manager2.history.canRedo;
+    };
     panel.body.append(
       h(
         "div",
         { class: "buttons" },
         h("button", { class: "primary", onclick: show("add"), title: "Add a new curve to the active window" }, "Add"),
         h("button", { onclick: () => manager2.removeCurrentCurve(), title: "Remove the current curve" }, "Remove"),
+        undoBtn,
+        redoBtn,
         combo,
         h("button", { onclick: show("curve"), title: "Properties of the current curve" }, "\u2026"),
         h("button", { onclick: show("manager"), title: "Properties of the active window: line size, grid, scale" }, "Props"),
@@ -3651,7 +3853,9 @@ ${" ".repeat(pos)}^`)
       for (const w of ws2.windows) winCombo.appendChild(h("option", { value: w.id }, w.name));
       winCombo.value = ws2.active.id;
     }
-    manager2.addListener({ curveAdded: syncCurves, curveRemoved: syncCurves, curveChanged: syncCurves, currentCurveChanged: syncCurves });
+    manager2.addListener({ curveAdded: syncCurves, curveRemoved: syncCurves, curveChanged: syncCurves, currentCurveChanged: syncCurves, historyChanged: syncHistory });
+    ws2.addListener({ activeChanged: syncHistory });
+    syncHistory();
     ws2.addListener({ windowAdded: syncWindows, windowRemoved: syncWindows, windowRenamed: syncWindows, windowMoved: syncWindows, activeChanged: syncWindows });
     syncCurves();
     syncWindows();
@@ -4070,7 +4274,8 @@ ${" ".repeat(pos)}^`)
         h("li", {}, "\u2026: name, colour, line size, factors and x areas of the current curve"),
         h("li", {}, "Props: line size of all curves, grid, scale"),
         h("li", {}, "Animate: let a factor of the current curve run from a start to an end value (loop, ping-pong or once); Step moves a twentieth of a pass"),
-        h("li", {}, "Analyze: mark roots and extrema of the current curve, draw its derivative, show the tangent at the mouse position"),
+        h("li", {}, "Analyze: mark roots and extrema of the current curve, draw its derivative, show the tangent at the mouse position; compare it with another curve (difference, intersections)"),
+        h("li", {}, "Undo / Redo (Ctrl+Z, Ctrl+Shift+Z, Cmd on the Mac): step back and forward through factor changes; animation frames are not recorded"),
         h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),
         h("li", {}, "Open / Save: curve sets as JSON files; Samples: ready-made sets"),
         h("li", {}, "Drag a panel by its title bar; positions are remembered")
@@ -4437,6 +4642,8 @@ ${" ".repeat(pos)}^`)
     const gridListeners = [];
     const analysis = defaultAnalysis();
     const analysisListeners = [];
+    let compareId = null;
+    let hits = null;
     let marks = null;
     const dirty = { grid: true, curves: true, top: true };
     let scheduled = false;
@@ -4603,7 +4810,7 @@ ${" ".repeat(pos)}^`)
     }
     function drawAnalysis(ctx) {
       const c2 = manager2.currentCurve;
-      if (!c2 || !(analysis.derivative || analysis.roots || analysis.extrema)) return;
+      if (!c2 || !(analysis.derivative || analysis.roots || analysis.extrema || analysis.difference || analysis.intersections)) return;
       const view = manager2.view;
       const col = resolveColor(c2.color, theme.dark);
       if (analysis.derivative) {
@@ -4614,6 +4821,31 @@ ${" ".repeat(pos)}^`)
         strokeCurve(ctx, derivativeCurve(c2));
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
+      }
+      const other = compareId ? manager2.getById(compareId) : void 0;
+      if (other && other !== c2 && analysis.difference) {
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.8;
+        ctx.lineWidth = Math.max(1.5, c2.lineSize);
+        ctx.setLineDash([2, 4]);
+        strokeCurve(ctx, differenceCurve(c2, other));
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+      if (other && other !== c2 && analysis.intersections) {
+        const key = `${c2.id}|${c2.formula}|${JSON.stringify(c2.params)}|${JSON.stringify(c2.areas)}|${other.id}|${other.formula}|${JSON.stringify(other.params)}|${JSON.stringify(other.areas)}|${view.xMin}|${view.xMax}`;
+        if (!hits || hits.key !== key) hits = { key, points: intersectionsOf(c2, other, view.xMin, view.xMax) };
+        ctx.strokeStyle = theme.text;
+        ctx.lineWidth = 2;
+        for (const q of hits.points) {
+          const p = view.toPixel(q.x, q.y);
+          ctx.beginPath();
+          ctx.moveTo(p.x - 5, p.y - 5);
+          ctx.lineTo(p.x + 5, p.y + 5);
+          ctx.moveTo(p.x + 5, p.y - 5);
+          ctx.lineTo(p.x - 5, p.y + 5);
+          ctx.stroke();
+        }
       }
       if (analysis.roots || analysis.extrema) {
         const key = `${c2.id}|${c2.formula}|${JSON.stringify(c2.params)}|${JSON.stringify(c2.areas)}|${view.xMin}|${view.xMax}`;
@@ -4788,7 +5020,14 @@ ${" ".repeat(pos)}^`)
         invalidate({ curves: true, top: true });
         for (const cb of analysisListeners) cb();
       },
-      onAnalysisChange: (cb) => analysisListeners.push(cb)
+      onAnalysisChange: (cb) => analysisListeners.push(cb),
+      getCompare: () => compareId,
+      setCompare(id) {
+        if (compareId === id) return;
+        compareId = id;
+        invalidate({ curves: true, top: true });
+        for (const cb of analysisListeners) cb();
+      }
     };
   }
 
@@ -5134,6 +5373,17 @@ ${" ".repeat(pos)}^`)
   addEventListener("pagehide", () => store.flush());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") store.flush();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    const k = e.key.toLowerCase();
+    if (k !== "z" && k !== "y") return;
+    e.preventDefault();
+    const redo = k === "y" || e.shiftKey;
+    const r = redo ? manager.redo() : manager.undo();
+    windows.onMessage?.(describeStep(r, redo ? "redone" : "undone", redo ? "nothing to redo" : "nothing to undo"));
   });
   host.get("control").show();
   void store.load().then((s) => {

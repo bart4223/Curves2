@@ -122,10 +122,11 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 - [x] The newer copy (database or browser) wins at the start; a failed database write is repeated with the next save
 - [x] An unreadable database is never overwritten with defaults
 
-### 6d – History and compare  (open)
+### 6d – History and compare  (done, waiting for test)
 
-- [ ] Step back / forward for factor changes
-- [ ] Compare two curves (difference, intersections)
+- [x] Step back / forward for factor changes (`FactorHistory`, buttons Undo / Redo, Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, `history.undo|redo [count]`, Window menu); quick changes of one factor merge into one step, animation frames are not recorded
+- [x] Compare two curves: "Compare with" in the Analysis panel / `analysis.compare [curve]`, difference curve (dotted), intersections (crosses and list)
+- [x] Browser check `tools/check_phase6d.py`; the settings check is served over http (file:// lost localStorage on reload now and then)
 
 ## Phase 7 – Wiki  (open)
 
