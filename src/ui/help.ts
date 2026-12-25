@@ -24,6 +24,7 @@ export function setupHelpPanel(panel: Panel): void {
       h("li", {}, "Undo / Redo (Ctrl+Z, Ctrl+Shift+Z, Cmd on the Mac): step back and forward through factor changes; animation frames are not recorded"),
       h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),
       h("li", {}, "Open / Save: curve sets as JSON files; Samples: ready-made sets"),
+      h("li", {}, "PNG / SVG (console: file.png [scale 1-4] [screen|light|dark], file.svg [colours]): the visible part of the active window as a picture; without the mouse info and the tangent"),
       h("li", {}, "Drag a panel by its title bar; positions are remembered"),
     ),
     h("p", { class: "dim" }, "Have fun...  (C) by NG MMXV"),

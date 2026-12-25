@@ -49,6 +49,7 @@ function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]
     openFile: async () => "opened",
     saveFile: async () => "saved",
     saveAll: async () => "saved all",
+    exportImage: async (format, scale, scheme) => `exported ${format} ${scale} ${scheme}`,
     openSample: (id, asNew) => `sample ${id}${asNew ? " new" : ""}`,
     random: () => seq[0],
   };
@@ -359,4 +360,15 @@ test("history and compare commands", async () => {
   assert.equal(await run("analysis.difference on"), "difference on");
   assert.equal(await run("analysis.compare"), "comparison off");
   await assert.rejects(() => run("analysis.compare A"), /another curve/);
+});
+
+test("export commands", async () => {
+  const env = makeEnv();
+  const run = (l: string) => runLine(env, l);
+  assert.equal(await run("file.png"), "exported png 1 screen");
+  assert.equal(await run("file.png 2 dark"), "exported png 2 dark");
+  assert.equal(await run("file.svg light"), "exported svg 1 light");
+  await assert.rejects(() => run("file.png 5"), /scale must be from 1 to 4/);
+  await assert.rejects(() => run("file.png 2 blue"), /not screen, light, dark/);
+  await assert.rejects(() => run("file.svg 2"), /not screen, light, dark/);
 });

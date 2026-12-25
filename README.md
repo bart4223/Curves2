@@ -44,13 +44,13 @@ Author: Bart4223
 README.md
 ToDo.md
 package.json, tsconfig.json
-src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings, workspace, workspacefile, commands, formula, animation, analysis, history
+src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings, workspace, workspacefile, commands, formula, animation, analysis, history, svgcontext
 src/ui.ts        entry point
 src/ui/          stage, graphwindow, windows, active, panels, storage, fileio, control, add, curveprops, managerprops, editor, help (console follows in Phase 5)
 src/page.html    page and styles
 test/*.test.ts   core tests
 dist/Curves.html built app
-wiki/            GIFs and wiki.md (Phase 7)
+wiki/            wiki.md and one GIF per phase (made by tools/make_gifs.py, `npm run gifs`)
 build.mjs        esbuild: src/page.html + src/ui.ts -> dist/Curves.html
 tools/check_phase3.py  browser check (panels, editor, files, saved layout)
 tools/check_phase4.py  browser check (several windows)
@@ -59,7 +59,8 @@ tools/check_phase6.py  browser check (more families, own formula)
 tools/check_phase6b.py browser check (animation)
 tools/check_phase6c.py browser check (analysis)
 tools/check_phase6d.py browser check (undo/redo, compare)
-tools/make_gifs.py
+tools/check_phase8a.py browser check (PNG and SVG export)
+tools/make_gifs.py     makes the wiki GIFs
 ```
 
 ## Configuration (replaces config.acf / config.amcf)
@@ -99,3 +100,5 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-24 | Animation mode, speed and range are saved with the app settings, 131 tests |
 | 2026-12-24 | Settings store: newer copy wins, failed writes are repeated, unreadable database is not overwritten (Restore on start was getting lost), 132 tests |
 | 2026-12-24 | Undo / Redo of factor changes (buttons, Ctrl/Cmd+Z, `history.*`), compare two curves: difference and intersections, 139 tests (Phase 6d) |
+| 2026-12-24 | Wiki: `wiki/wiki.md` and one GIF per phase, `tools/make_gifs.py` (Phase 7) |
+| 2026-12-24 | Export of the active window as PNG (scale 1-4) or SVG, colours as shown, light or dark, `file.png`, `file.svg`, buttons, 145 tests (Phase 8a) |

@@ -16,6 +16,8 @@ import type { WindowEntry, Workspace } from "./workspace.ts";
 import type { GridData } from "./workspacefile.ts";
 import { samples } from "./samples.ts";
 import type { ThemeMode } from "./settings.ts";
+import type { ExportScheme } from "./svgcontext.ts";
+import { EXPORT_SCHEMES } from "./svgcontext.ts";
 
 export class CommandError extends Error {}
 
@@ -55,11 +57,12 @@ export interface CommandEnv {
   openFile(): Promise<string>;
   saveFile(): Promise<string>;
   saveAll(): Promise<string>;
+  exportImage(format: "png" | "svg", scale: number, scheme: ExportScheme): Promise<string>;
   openSample(id: string, asNew: boolean): string;
   random(): number;
 }
 
-export type CmdParamKind = "text" | "number" | "family" | "curve" | "window" | "color" | "factor" | "onoff" | "theme" | "animmode" | "panel" | "command" | "sample" | "new" | "rest";
+export type CmdParamKind = "text" | "number" | "family" | "curve" | "window" | "color" | "factor" | "onoff" | "theme" | "animmode" | "scheme" | "panel" | "command" | "sample" | "new" | "rest";
 
 export interface CmdParam {
   name: string;
@@ -205,6 +208,12 @@ function fmt(n: number): string {
 
 // ---------- the table ----------
 
+function schemeOf(v: string | undefined): ExportScheme {
+  const m = (v ?? "screen").toLowerCase();
+  if (!EXPORT_SCHEMES.includes(m as ExportScheme)) throw new CommandError(`"${v}" is not ${EXPORT_SCHEMES.join(", ")}`);
+  return m as ExportScheme;
+}
+
 const P = {
   family: { name: "family", kind: "family", description: "poly1, poly2 or poly3 (line, parabola, cubic)" } as CmdParam,
   curveOpt: { name: "curve", kind: "curve", optional: true, description: "curve name or id, default: the current curve" } as CmdParam,
@@ -212,6 +221,7 @@ const P = {
   windowOpt: { name: "window", kind: "window", optional: true, description: "window name or id, default: the active window" } as CmdParam,
   window: { name: "window", kind: "window", description: "window name or id" } as CmdParam,
   theme: { name: "mode", kind: "theme", optional: true, description: "dark (on), light (off), auto (follow the system) or toggle (default)" } as CmdParam,
+  scheme: { name: "colours", kind: "scheme", optional: true, description: "screen (as shown, default), light or dark" } as CmdParam,
   animmode: { name: "mode", kind: "animmode", optional: true, description: "loop (default), pingpong or once" } as CmdParam,
   onoff: { name: "state", kind: "onoff", optional: true, description: "on, off or toggle (default)" } as CmdParam,
 };
@@ -616,6 +626,24 @@ export const commands: Command[] = [
     run: (env) => env.saveAll(),
   },
   {
+    name: "file.png",
+    params: [{ name: "scale", kind: "number", optional: true, description: "1 to 4 times the window size, default 1" }, P.scheme],
+    description: "Save the visible part of the active window as a PNG picture.",
+    menu: { group: "File", label: "Export PNG…" },
+    run: (env, a) => {
+      const scale = a[0] === undefined ? 1 : num(a[0], "scale");
+      if (scale < 1 || scale > 4) throw new CommandError("scale must be from 1 to 4");
+      return env.exportImage("png", scale, schemeOf(a[1]));
+    },
+  },
+  {
+    name: "file.svg",
+    params: [P.scheme],
+    description: "Save the visible part of the active window as an SVG picture.",
+    menu: { group: "File", label: "Export SVG…" },
+    run: (env, a) => env.exportImage("svg", 1, schemeOf(a[0])),
+  },
+  {
     name: "sample.open",
     params: [{ name: "sample", kind: "sample", description: "sample id or name, e.g. 01 Lines" }, { name: "new", kind: "text", optional: true, description: '"new" opens it in a new window' }],
     description: "Open a ready-made curve set.",
@@ -789,6 +817,7 @@ export function parseLine(line: string): ParsedLine | null {
     else if (p.kind === "color" && !isValidColor(v.startsWith("#") ? v : v.toLowerCase())) throw new CommandError(`"${v}" is not a colour, use ${palette.map((c) => c.name).join(", ")} or #rrggbb`);
     else if (p.kind === "onoff") onoff(v, false);
     else if (p.kind === "theme") themeMode(v, false);
+    else if (p.kind === "scheme") schemeOf(v);
     else if (p.kind === "animmode" && !ANIM_MODES.includes(v.toLowerCase() as AnimMode)) throw new CommandError(`"${v}" is not ${ANIM_MODES.join(", ")}`);
     else if (p.kind === "factor" && !/^[a-z]$/i.test(v)) throw new CommandError(`"${v}" is not a factor name`);
     else if (p.kind === "command" && !findCommand(v)) throw new CommandError(`unknown command "${v}"`);
@@ -869,6 +898,8 @@ function optionsFor(env: CommandEnv, p: CmdParam, before: string[]): string[] {
       return ["dark", "light", "auto", "toggle"];
     case "animmode":
       return [...ANIM_MODES];
+    case "scheme":
+      return [...EXPORT_SCHEMES];
     case "panel":
       return env.panelNames();
     case "command":

@@ -1864,6 +1864,113 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     return findRoots(diff, lo, hi).map((x) => ({ x, y: a.valueAt(x) }));
   }
 
+  // src/core/svgcontext.ts
+  var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  var num = (n) => String(Math.round(n * 100) / 100);
+  var EXPORT_SCHEMES = ["screen", "light", "dark"];
+  var SvgContext = class {
+    fillStyle = "#000000";
+    strokeStyle = "#000000";
+    lineWidth = 1;
+    globalAlpha = 1;
+    lineJoin = "miter";
+    lineCap = "butt";
+    font = "10px sans-serif";
+    textAlign = "start";
+    textBaseline = "alphabetic";
+    out = [];
+    d = [];
+    dash = [];
+    width;
+    height;
+    constructor(width, height) {
+      this.width = width;
+      this.height = height;
+    }
+    // state calls that do not matter for SVG
+    setTransform() {
+    }
+    clearRect() {
+    }
+    setLineDash(segments) {
+      this.dash = [...segments];
+    }
+    // ---- paths ----
+    beginPath() {
+      this.d = [];
+    }
+    moveTo(x, y) {
+      this.d.push(`M${num(x)} ${num(y)}`);
+    }
+    lineTo(x, y) {
+      this.d.push(`L${num(x)} ${num(y)}`);
+    }
+    closePath() {
+      this.d.push("Z");
+    }
+    /** Full circles and arcs (angles in radians, clockwise like canvas). */
+    arc(x, y, r, start, end, ccw = false) {
+      const full = Math.abs(end - start) >= Math.PI * 2 - 1e-9;
+      if (full) {
+        this.d.push(`M${num(x + r)} ${num(y)}A${num(r)} ${num(r)} 0 1 1 ${num(x - r)} ${num(y)}A${num(r)} ${num(r)} 0 1 1 ${num(x + r)} ${num(y)}Z`);
+        return;
+      }
+      const p = (a) => `${num(x + r * Math.cos(a))} ${num(y + r * Math.sin(a))}`;
+      let sweep = end - start;
+      if (!ccw && sweep < 0) sweep += Math.PI * 2;
+      if (ccw && sweep > 0) sweep -= Math.PI * 2;
+      const large = Math.abs(sweep) > Math.PI ? 1 : 0;
+      this.d.push(`${this.d.length ? "L" : "M"}${p(start)}A${num(r)} ${num(r)} 0 ${large} ${ccw ? 0 : 1} ${p(end)}`);
+    }
+    // ---- painting ----
+    paint(fill) {
+      if (this.d.length === 0) return;
+      const a = this.globalAlpha < 1 ? ` ${fill ? "fill" : "stroke"}-opacity="${num(this.globalAlpha)}"` : "";
+      if (fill) {
+        this.out.push(`<path d="${this.d.join("")}" fill="${esc(this.fillStyle)}"${a}/>`);
+      } else {
+        const dash = this.dash.length ? ` stroke-dasharray="${this.dash.join(" ")}"` : "";
+        this.out.push(`<path d="${this.d.join("")}" fill="none" stroke="${esc(this.strokeStyle)}" stroke-width="${num(this.lineWidth)}" stroke-linejoin="${this.lineJoin}" stroke-linecap="${this.lineCap}"${dash}${a}/>`);
+      }
+    }
+    stroke() {
+      this.paint(false);
+    }
+    fill() {
+      this.paint(true);
+    }
+    fillRect(x, y, w, h2) {
+      const a = this.globalAlpha < 1 ? ` fill-opacity="${num(this.globalAlpha)}"` : "";
+      this.out.push(`<rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h2)}" fill="${esc(this.fillStyle)}"${a}/>`);
+    }
+    // ---- text ----
+    textAttrs(x, y) {
+      const m = /(\d+(?:\.\d+)?)px\s+(.*)$/.exec(this.font);
+      const size = m ? m[1] : "10";
+      const family = m ? m[2] : "sans-serif";
+      const anchor = this.textAlign === "center" ? "middle" : this.textAlign === "right" || this.textAlign === "end" ? "end" : "start";
+      const base = this.textBaseline === "middle" ? ' dominant-baseline="middle"' : this.textBaseline === "top" || this.textBaseline === "hanging" ? ' dominant-baseline="hanging"' : "";
+      return `x="${num(x)}" y="${num(y)}" font-family="${esc(family)}" font-size="${size}" text-anchor="${anchor}"${base}`;
+    }
+    fillText(text, x, y) {
+      this.out.push(`<text ${this.textAttrs(x, y)} fill="${esc(this.fillStyle)}">${esc(text)}</text>`);
+    }
+    /** Outlined text (used as a halo behind the axis numbers). */
+    strokeText(text, x, y) {
+      this.out.push(`<text ${this.textAttrs(x, y)} fill="none" stroke="${esc(this.strokeStyle)}" stroke-width="${num(this.lineWidth)}" stroke-linejoin="${this.lineJoin}">${esc(text)}</text>`);
+    }
+    /** The finished SVG document. */
+    toSvg() {
+      const w = num(this.width);
+      const h2 = num(this.height);
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h2}" viewBox="0 0 ${w} ${h2}">
+${this.out.join("\n")}
+</svg>
+`;
+    }
+  };
+
   // src/core/commands.ts
   var CommandError = class extends Error {
   };
@@ -1922,7 +2029,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     if (["light", "off", "false", "no", "0"].includes(s)) return "light";
     throw new CommandError(`"${v}" is not dark, light, auto or toggle`);
   }
-  function num(v, what) {
+  function num2(v, what) {
     const n = Number(v.replace(",", "."));
     if (v.trim() === "" || !Number.isFinite(n)) throw new CommandError(`${what} must be a number, got "${v}"`);
     return n;
@@ -1963,6 +2070,11 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
   function fmt(n) {
     return Number(n.toPrecision(6)).toString();
   }
+  function schemeOf(v) {
+    const m = (v ?? "screen").toLowerCase();
+    if (!EXPORT_SCHEMES.includes(m)) throw new CommandError(`"${v}" is not ${EXPORT_SCHEMES.join(", ")}`);
+    return m;
+  }
   var P = {
     family: { name: "family", kind: "family", description: "poly1, poly2 or poly3 (line, parabola, cubic)" },
     curveOpt: { name: "curve", kind: "curve", optional: true, description: "curve name or id, default: the current curve" },
@@ -1970,6 +2082,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     windowOpt: { name: "window", kind: "window", optional: true, description: "window name or id, default: the active window" },
     window: { name: "window", kind: "window", description: "window name or id" },
     theme: { name: "mode", kind: "theme", optional: true, description: "dark (on), light (off), auto (follow the system) or toggle (default)" },
+    scheme: { name: "colours", kind: "scheme", optional: true, description: "screen (as shown, default), light or dark" },
     animmode: { name: "mode", kind: "animmode", optional: true, description: "loop (default), pingpong or once" },
     onoff: { name: "state", kind: "onoff", optional: true, description: "on, off or toggle (default)" }
   };
@@ -2153,7 +2266,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         const def = c2.definition;
         const p = factorsOf(def).find((x) => x.name === a[1]);
         if (!p) throw new CommandError(`${def.id} has no factor "${a[1]}", use ${factorsOf(def).map((x) => x.name).join(", ")}`);
-        const v = num(a[2], "value");
+        const v = num2(a[2], "value");
         if (p.min !== void 0 && v < p.min || p.max !== void 0 && v > p.max) throw new CommandError(`${p.name} must be between ${p.min} and ${p.max}`);
         mgr(env2).setCurveParam(c2, p.name, v);
         return `${c2.name}: ${c2.formula}`;
@@ -2165,7 +2278,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       description: "Set the line size of a curve.",
       run: (env2, a) => {
         const c2 = curveArg(env2, a[0]);
-        const v = num(a[1], "size");
+        const v = num2(a[1], "size");
         if (v < 1 || v > 20) throw new CommandError("the line size must be between 1 and 20");
         mgr(env2).setCurveLineSize(c2, v);
         return `curve "${c2.name}" has line size ${c2.lineSize}`;
@@ -2189,7 +2302,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       params: [{ name: "factor", kind: "number", description: "2 zooms in, 0.5 zooms out (around the centre)" }],
       description: "Zoom the view of the active window.",
       run: (env2, a) => {
-        const f = num(a[0], "factor");
+        const f = num2(a[0], "factor");
         if (f <= 0) throw new CommandError("the factor must be greater than 0");
         const m = mgr(env2);
         m.zoomAt(m.view.width / 2, m.view.height / 2, f);
@@ -2201,7 +2314,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       params: [{ name: "scale", kind: "number", description: `units per pixel, like the old presets ${SCALE_PRESETS.join(", ")}` }],
       description: "Set the scale of the active window (old behaviour: 0.1, 1 or 10).",
       run: (env2, a) => {
-        const s = num(a[0], "scale");
+        const s = num2(a[0], "scale");
         if (s <= 0) throw new CommandError("the scale must be greater than 0");
         const m = mgr(env2);
         try {
@@ -2218,7 +2331,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       description: "Move the centre of the view to a point.",
       run: (env2, a) => {
         const m = mgr(env2);
-        m.setView(num(a[0], "x"), num(a[1], "y"), m.view.pxPerUnit);
+        m.setView(num2(a[0], "x"), num2(a[1], "y"), m.view.pxPerUnit);
         return `centre is ${fmt(m.view.cx)} / ${fmt(m.view.cy)}`;
       }
     },
@@ -2319,7 +2432,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       run: (env2, a) => {
         const c2 = mgr(env2).currentCurve;
         if (!c2) throw new CommandError("there is no current curve");
-        const x = num(a[0], "x");
+        const x = num2(a[0], "x");
         const t = tangentAt((v) => c2.valueAt(v), x);
         if (!t) throw new CommandError(`${c2.name} has no value or slope at x = ${fmt(x)}`);
         return `${c2.name} at x = ${fmt(x)}: y = ${fmt(t.y)}, slope ${fmt(t.slope)}, tangent ${tangentEquation(t)}`;
@@ -2332,7 +2445,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       description: name === "undo" ? "Take back the last factor change (also Ctrl+Z / Cmd+Z)." : "Do the last undone factor change again (also Ctrl+Shift+Z / Cmd+Shift+Z).",
       menu: { group: "Window", label: name === "undo" ? "Undo Factor Change" : "Redo Factor Change" },
       run: (env2, a) => {
-        const n = a[0] === void 0 ? 1 : Math.floor(num(a[0], "count"));
+        const n = a[0] === void 0 ? 1 : Math.floor(num2(a[0], "count"));
         if (n < 1 || n > 100) throw new CommandError("count must be from 1 to 100");
         const m = mgr(env2);
         let last = null;
@@ -2368,6 +2481,24 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       description: "Save all windows as one workspace file.",
       menu: { group: "File", label: "Save All\u2026" },
       run: (env2) => env2.saveAll()
+    },
+    {
+      name: "file.png",
+      params: [{ name: "scale", kind: "number", optional: true, description: "1 to 4 times the window size, default 1" }, P.scheme],
+      description: "Save the visible part of the active window as a PNG picture.",
+      menu: { group: "File", label: "Export PNG\u2026" },
+      run: (env2, a) => {
+        const scale = a[0] === void 0 ? 1 : num2(a[0], "scale");
+        if (scale < 1 || scale > 4) throw new CommandError("scale must be from 1 to 4");
+        return env2.exportImage("png", scale, schemeOf(a[1]));
+      }
+    },
+    {
+      name: "file.svg",
+      params: [P.scheme],
+      description: "Save the visible part of the active window as an SVG picture.",
+      menu: { group: "File", label: "Export SVG\u2026" },
+      run: (env2, a) => env2.exportImage("svg", 1, schemeOf(a[0]))
     },
     {
       name: "sample.open",
@@ -2408,7 +2539,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       description: "Animate a factor of the current curve and start playing.",
       run: (env2, a) => {
         const mode = (a[4] ?? "loop").toLowerCase();
-        return env2.anim.start(a[0], num(a[1], "from"), num(a[2], "to"), a[3] === void 0 ? 4 : num(a[3], "seconds"), mode);
+        return env2.anim.start(a[0], num2(a[1], "from"), num2(a[2], "to"), a[3] === void 0 ? 4 : num2(a[3], "seconds"), mode);
       }
     },
     { name: "anim.play", params: [], description: "Play or resume the animation of the active window.", run: (env2) => env2.anim.play() },
@@ -2418,7 +2549,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       name: "anim.step",
       params: [{ name: "steps", kind: "number", optional: true, description: "number of steps (a twentieth of a pass each), negative goes back, default 1" }],
       description: "Pause and move the animation by steps.",
-      run: (env2, a) => env2.anim.step(a[0] === void 0 ? 1 : num(a[0], "steps"))
+      run: (env2, a) => env2.anim.step(a[0] === void 0 ? 1 : num2(a[0], "steps"))
     },
     { name: "anim.status", params: [], description: "Show what is animated in the active window.", run: (env2) => env2.anim.status() },
     {
@@ -2524,11 +2655,12 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     command.params.forEach((p, i) => {
       const v = args[i];
       if (v === void 0) return;
-      if (p.kind === "number") num(v, p.name);
+      if (p.kind === "number") num2(v, p.name);
       else if (p.kind === "family") findFamily(v);
       else if (p.kind === "color" && !isValidColor(v.startsWith("#") ? v : v.toLowerCase())) throw new CommandError(`"${v}" is not a colour, use ${palette.map((c2) => c2.name).join(", ")} or #rrggbb`);
       else if (p.kind === "onoff") onoff(v, false);
       else if (p.kind === "theme") themeMode(v, false);
+      else if (p.kind === "scheme") schemeOf(v);
       else if (p.kind === "animmode" && !ANIM_MODES.includes(v.toLowerCase())) throw new CommandError(`"${v}" is not ${ANIM_MODES.join(", ")}`);
       else if (p.kind === "factor" && !/^[a-z]$/i.test(v)) throw new CommandError(`"${v}" is not a factor name`);
       else if (p.kind === "command" && !findCommand(v)) throw new CommandError(`unknown command "${v}"`);
@@ -2590,6 +2722,8 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         return ["dark", "light", "auto", "toggle"];
       case "animmode":
         return [...ANIM_MODES];
+      case "scheme":
+        return [...EXPORT_SCHEMES];
       case "panel":
         return env2.panelNames();
       case "command":
@@ -2741,7 +2875,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       if (!a) {
         return {
           async save({ filename, data }) {
-            const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+            const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: "application/json" }));
             const link = document.createElement("a");
             link.href = url;
             link.download = filename;
@@ -2817,6 +2951,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       openFile: () => files2.open(false),
       saveFile: () => files2.save(),
       saveAll: () => files2.saveAll(),
+      exportImage: (format, scale, scheme) => files2.exportImage(format, scale, scheme),
       openSample: (id, asNew) => files2.openSample(id, asNew),
       random: () => Math.random()
     };
@@ -3141,6 +3276,17 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
         const err = await saveText(name, stringifyCurveSet(curveSetFromManager(manager2)));
         return err ?? `Saved ${name}`;
       },
+      async exportImage(format, scale, scheme) {
+        const stage2 = windows2.of(ws2.active).stage;
+        const name = `${safeFileName(ws2.active.name, "Curves")}.${format}`;
+        try {
+          const data = format === "png" ? await stage2.exportPng(scale, scheme) : new Blob([stage2.exportSvg(scheme)], { type: "image/svg+xml" });
+          const err = await saveText(name, data);
+          return err ?? `Saved ${name}`;
+        } catch (e) {
+          return `Export failed: ${e.message ?? e}`;
+        }
+      },
       async saveAll() {
         const err = await saveText("Workspace.json", stringifyWorkspace(windows2.toData()));
         return err ?? "Saved Workspace.json";
@@ -3393,10 +3539,10 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
   };
   function setupAnimationPanel(panel, anim, manager2, app2) {
     const factor2 = h("select", { title: "Factor of the current curve" });
-    const num2 = (v, title) => h("input", { type: "number", step: "any", class: "num", value: String(v), title });
-    const from = num2(-5, "Start value");
-    const to = num2(5, "End value");
-    const seconds = num2(4, "Seconds for one pass from start to end");
+    const num3 = (v, title) => h("input", { type: "number", step: "any", class: "num", value: String(v), title });
+    const from = num3(-5, "Start value");
+    const to = num3(5, "End value");
+    const seconds = num3(4, "Seconds for one pass from start to end");
     const mode = h("select", { title: "loop: again from the start; pingpong: back and forth; once: stops at the end" }, ...ANIM_MODES.map((m) => h("option", { value: m }, m)));
     const status = h("div", { class: "status" });
     const say = (text, bad = false) => {
@@ -3781,10 +3927,12 @@ ${" ".repeat(pos)}^`)
     }
     const show = (id) => () => host2.get(id).toggle();
     const saveBtn = h("button", { title: "Save the curves of the active window as a JSON file", onclick: async () => say(await files2.save()) }, "Save");
+    const pngBtn = h("button", { title: "Save the visible part of the active window as a PNG picture (console: file.png [scale] [colours])", onclick: async () => say(await files2.exportImage("png", 1, "screen")) }, "PNG");
+    const svgBtn = h("button", { title: "Save the visible part of the active window as an SVG picture (console: file.svg [colours])", onclick: async () => say(await files2.exportImage("svg", 1, "screen")) }, "SVG");
     const saveAllBtn = h("button", { title: "Save all windows (curves, positions, grid) as one workspace file", onclick: async () => say(await files2.saveAll()) }, "Save all");
     const openFile = async (asNew) => say(await files2.open(asNew));
     void getDownloads().then((d) => {
-      if (!d) saveBtn.style.display = saveAllBtn.style.display = "none";
+      if (!d) saveBtn.style.display = saveAllBtn.style.display = pngBtn.style.display = svgBtn.style.display = "none";
     });
     const sampleSel = h("select", { title: "Ready-made curve sets" }, h("option", { value: "" }, "Samples\u2026"), ...samples.map((s) => h("option", { value: s.id, title: s.description }, s.name)));
     const inNew = h("input", { type: "checkbox", id: "sampleNew" });
@@ -3833,7 +3981,9 @@ ${" ".repeat(pos)}^`)
         h("button", { onclick: () => void openFile(false), title: "Open a curve set into the active window, or a workspace file for all windows" }, "Open\u2026"),
         h("button", { onclick: () => void openFile(true), title: "Open a curve set in a new window" }, "Open as new\u2026"),
         saveBtn,
-        saveAllBtn
+        saveAllBtn,
+        pngBtn,
+        svgBtn
       ),
       message
     );
@@ -4137,7 +4287,7 @@ ${" ".repeat(pos)}^`)
       const w = working;
       const view = w.view;
       if (view) {
-        const num2 = (k) => {
+        const num3 = (k) => {
           const i = h("input", { type: "number", step: "any", value: String(view[k]), class: "num" });
           i.addEventListener("change", () => {
             const v = parseFloat(i.value);
@@ -4148,7 +4298,7 @@ ${" ".repeat(pos)}^`)
           });
           return field(k, `view.${k}`, i);
         };
-        form.append(h("div", { class: "erow view" }, h("b", {}, "View"), num2("cx"), num2("cy"), num2("pxPerUnit")));
+        form.append(h("div", { class: "erow view" }, h("b", {}, "View"), num3("cx"), num3("cy"), num3("pxPerUnit")));
       }
       w.curves.forEach((c2, idx) => form.appendChild(row(w, c2, idx)));
     }
@@ -4278,6 +4428,7 @@ ${" ".repeat(pos)}^`)
         h("li", {}, "Undo / Redo (Ctrl+Z, Ctrl+Shift+Z, Cmd on the Mac): step back and forward through factor changes; animation frames are not recorded"),
         h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),
         h("li", {}, "Open / Save: curve sets as JSON files; Samples: ready-made sets"),
+        h("li", {}, "PNG / SVG (console: file.png [scale 1-4] [screen|light|dark], file.svg [colours]): the visible part of the active window as a picture; without the mouse info and the tangent"),
         h("li", {}, "Drag a panel by its title bar; positions are remembered")
       ),
       h("p", { class: "dim" }, "Have fun...  (C) by NG MMXV"),
@@ -4616,6 +4767,8 @@ ${" ".repeat(pos)}^`)
   };
 
   // src/ui/stage.ts
+  var LIGHT = { dark: false, bg: "#ffffff", grid: "#d6d6d6", grid2: "#ececec", axis: "#222222", text: "#1d1d1d", textDim: "#666666", pill: "rgba(255,255,255,0.85)" };
+  var DARK = { dark: true, bg: "#1b1b1b", grid: "#3a3a3a", grid2: "#2a2a2a", axis: "#e0e0e0", text: "#e8e8e8", textDim: "#9a9a9a", pill: "rgba(27,27,27,0.85)" };
   function readTheme() {
     const cs = getComputedStyle(document.body);
     const g = (n) => cs.getPropertyValue(n).trim();
@@ -4657,8 +4810,8 @@ ${" ".repeat(pos)}^`)
     function frame() {
       scheduled = false;
       if (window.devicePixelRatio !== dpr) applySize();
-      if (dirty.grid) drawGrid();
-      if (dirty.curves) drawCurves();
+      if (dirty.grid) drawGrid(context(layerGrid), theme);
+      if (dirty.curves) drawCurves(context(layerCurves), theme);
       if (dirty.top) drawTop();
       dirty.grid = dirty.curves = dirty.top = false;
     }
@@ -4679,11 +4832,10 @@ ${" ".repeat(pos)}^`)
       manager2.view.resize(w, h2);
       invalidate();
     }
-    function drawGrid() {
+    function drawGrid(ctx, theme2) {
       const view = manager2.view;
       const { width: w, height: h2 } = view;
-      const ctx = context(layerGrid);
-      ctx.fillStyle = theme.bg;
+      ctx.fillStyle = theme2.bg;
       ctx.fillRect(0, 0, w, h2);
       const xt = axisTicks(view.xMin, view.xMax, view.pxPerUnit);
       const yt = axisTicks(view.yMin, view.yMax, view.pxPerUnit);
@@ -4708,16 +4860,16 @@ ${" ".repeat(pos)}^`)
           ctx.stroke();
         };
         if (grid.alt) {
-          lines(theme.grid2, (n) => n % 2 !== 0);
-          lines(theme.grid, (n) => n % 2 === 0);
+          lines(theme2.grid2, (n) => n % 2 !== 0);
+          lines(theme2.grid, (n) => n % 2 === 0);
         } else {
-          lines(theme.grid, () => true);
+          lines(theme2.grid, () => true);
         }
       }
       const origin = view.toPixel(0, 0);
       const xAxisVisible = origin.y >= 0 && origin.y <= h2;
       const yAxisVisible = origin.x >= 0 && origin.x <= w;
-      ctx.strokeStyle = theme.axis;
+      ctx.strokeStyle = theme2.axis;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       if (xAxisVisible) {
@@ -4753,9 +4905,9 @@ ${" ".repeat(pos)}^`)
       const label = (text, x, y, align) => {
         ctx.textAlign = align;
         ctx.lineWidth = 3;
-        ctx.strokeStyle = theme.bg;
+        ctx.strokeStyle = theme2.bg;
         ctx.strokeText(text, x, y);
-        ctx.fillStyle = theme.textDim;
+        ctx.fillStyle = theme2.textDim;
         ctx.fillText(text, x, y);
       };
       ctx.textBaseline = "alphabetic";
@@ -4788,31 +4940,30 @@ ${" ".repeat(pos)}^`)
         ctx.stroke();
       }
     }
-    function drawCurves() {
+    function drawCurves(ctx, theme2, clear2 = true) {
       const view = manager2.view;
-      const ctx = context(layerCurves);
-      ctx.clearRect(0, 0, view.width, view.height);
+      if (clear2) ctx.clearRect(0, 0, view.width, view.height);
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       for (const curve of manager2.all) {
-        ctx.strokeStyle = resolveColor(curve.color, theme.dark);
+        ctx.strokeStyle = resolveColor(curve.color, theme2.dark);
         ctx.lineWidth = curve.lineSize;
         strokeCurve(ctx, curve);
       }
       if (preview) {
-        ctx.strokeStyle = resolveColor(preview.color, theme.dark);
+        ctx.strokeStyle = resolveColor(preview.color, theme2.dark);
         ctx.lineWidth = Math.max(2, preview.lineSize);
         ctx.setLineDash([8, 6]);
         strokeCurve(ctx, preview);
         ctx.setLineDash([]);
       }
-      drawAnalysis(ctx);
+      drawAnalysis(ctx, theme2);
     }
-    function drawAnalysis(ctx) {
+    function drawAnalysis(ctx, theme2) {
       const c2 = manager2.currentCurve;
       if (!c2 || !(analysis.derivative || analysis.roots || analysis.extrema || analysis.difference || analysis.intersections)) return;
       const view = manager2.view;
-      const col = resolveColor(c2.color, theme.dark);
+      const col = resolveColor(c2.color, theme2.dark);
       if (analysis.derivative) {
         ctx.strokeStyle = col;
         ctx.globalAlpha = 0.65;
@@ -4835,7 +4986,7 @@ ${" ".repeat(pos)}^`)
       if (other && other !== c2 && analysis.intersections) {
         const key = `${c2.id}|${c2.formula}|${JSON.stringify(c2.params)}|${JSON.stringify(c2.areas)}|${other.id}|${other.formula}|${JSON.stringify(other.params)}|${JSON.stringify(other.areas)}|${view.xMin}|${view.xMax}`;
         if (!hits || hits.key !== key) hits = { key, points: intersectionsOf(c2, other, view.xMin, view.xMax) };
-        ctx.strokeStyle = theme.text;
+        ctx.strokeStyle = theme2.text;
         ctx.lineWidth = 2;
         for (const q of hits.points) {
           const p = view.toPixel(q.x, q.y);
@@ -4855,7 +5006,7 @@ ${" ".repeat(pos)}^`)
         ctx.lineWidth = 2;
         ctx.strokeStyle = col;
         if (analysis.roots) {
-          ctx.fillStyle = theme.bg;
+          ctx.fillStyle = theme2.bg;
           for (const r of marks.roots) {
             const p = view.toPixel(r, 0);
             ctx.beginPath();
@@ -4998,7 +5149,30 @@ ${" ".repeat(pos)}^`)
     window.addEventListener("themechange", retheme);
     observeResize(stageEl, () => applySize());
     applySize();
+    const schemeTheme = (scheme) => scheme === "light" ? LIGHT : scheme === "dark" ? DARK : theme;
     return {
+      async exportPng(scale, scheme) {
+        const view = manager2.view;
+        const k = Math.min(4, Math.max(1, scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(view.width * k);
+        canvas.height = Math.round(view.height * k);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("no 2d canvas");
+        ctx.setTransform(k, 0, 0, k, 0, 0);
+        const th = schemeTheme(scheme);
+        drawGrid(ctx, th);
+        drawCurves(ctx, th, false);
+        return await new Promise((resolve, reject) => canvas.toBlob((b) => b ? resolve(b) : reject(new Error("the picture could not be made")), "image/png"));
+      },
+      exportSvg(scheme) {
+        const view = manager2.view;
+        const ctx = new SvgContext(view.width, view.height);
+        const th = schemeTheme(scheme);
+        drawGrid(ctx, th);
+        drawCurves(ctx, th, false);
+        return ctx.toSvg();
+      },
       invalidate: () => invalidate(),
       setPreview(curve) {
         preview = curve;

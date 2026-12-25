@@ -1,5 +1,5 @@
 // Opening and saving curve set files.
-type Downloads = { save(arg: { filename: string; data: string }): Promise<unknown> };
+type Downloads = { save(arg: { filename: string; data: string | Blob }): Promise<unknown> };
 type Api = { use(name: string): Promise<unknown> };
 
 function api(): Api | undefined {
@@ -17,7 +17,7 @@ export function getDownloads(): Promise<Downloads | null> {
     if (!a) {
       return {
         async save({ filename, data }) {
-          const url = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+          const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: "application/json" }));
           const link = document.createElement("a");
           link.href = url;
           link.download = filename;
@@ -37,7 +37,8 @@ export function getDownloads(): Promise<Downloads | null> {
   return downloadsPromise;
 }
 
-export async function saveText(filename: string, data: string): Promise<string | null> {
+/** Saves text or a binary Blob (a picture) through the download capability. */
+export async function saveText(filename: string, data: string | Blob): Promise<string | null> {
   const d = await getDownloads();
   if (!d) return "Saving is not available here.";
   try {

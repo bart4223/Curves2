@@ -36,6 +36,7 @@ export function createEnv(windows: WindowsUi, host: PanelHost, app: AppState, co
     openFile: () => files.open(false),
     saveFile: () => files.save(),
     saveAll: () => files.saveAll(),
+    exportImage: (format, scale, scheme) => files.exportImage(format, scale, scheme),
     openSample: (id, asNew) => files.openSample(id, asNew),
     random: () => Math.random(),
   };

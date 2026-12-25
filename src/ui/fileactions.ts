@@ -1,5 +1,5 @@
 // Open, save and samples as actions that return a message (used by the buttons and by the commands).
-import type { CurveManager } from "../core/index.ts";
+import type { CurveManager, ExportScheme } from "../core/index.ts";
 import { applyCurveSet, checkCurveSet, checkWorkspace, curveSetFromManager, fileKind, safeFileName, samples, stringifyCurveSet, stringifyWorkspace } from "../core/index.ts";
 import type { Editor } from "./editor.ts";
 import { pickFile, saveText } from "./fileio.ts";
@@ -9,6 +9,8 @@ export interface FileActions {
   open(asNew: boolean): Promise<string>;
   save(): Promise<string>;
   saveAll(): Promise<string>;
+  /** Saves the visible part of the active window as PNG or SVG. */
+  exportImage(format: "png" | "svg", scale: number, scheme: ExportScheme): Promise<string>;
   /** Throws an Error with a readable message when the sample is unknown. */
   openSample(idOrName: string, asNew: boolean): string;
 }
@@ -50,6 +52,17 @@ export function createFileActions(windows: WindowsUi, manager: CurveManager, edi
       const name = `${safeFileName(ws.active.name, "Curves")}.json`;
       const err = await saveText(name, stringifyCurveSet(curveSetFromManager(manager)));
       return err ?? `Saved ${name}`;
+    },
+    async exportImage(format, scale, scheme) {
+      const stage = windows.of(ws.active).stage;
+      const name = `${safeFileName(ws.active.name, "Curves")}.${format}`;
+      try {
+        const data = format === "png" ? await stage.exportPng(scale, scheme) : new Blob([stage.exportSvg(scheme)], { type: "image/svg+xml" });
+        const err = await saveText(name, data);
+        return err ?? `Saved ${name}`;
+      } catch (e) {
+        return `Export failed: ${(e as Error).message ?? e}`;
+      }
     },
     async saveAll() {
       const err = await saveText("Workspace.json", stringifyWorkspace(windows.toData()));

@@ -139,13 +139,13 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 
 Each part is delivered and tested on its own and starts only on Bart4223's go. Order from small to large; it can be changed.
 
-### 8a – Export as picture  (open)
+### 8a – Export as picture  (done, waiting for test)
 
-- [ ] Core: render the visible part of a window to a plain drawing list (grid, axes, curves, analysis overlays) so PNG and SVG share one source
-- [ ] PNG export of the active window (current size, optionally 2x), through the `downloads` capability
-- [ ] SVG export (lines as paths, text as text, colours of the current scheme, option light/dark independent of the screen)
-- [ ] Console `file.png [scale]` and `file.svg`, buttons in the Control panel, Mac menu entries (File)
-- [ ] Tests (drawing list, SVG text), browser check (file is produced, size and content plausible), help, README
+- [x] One drawing code for screen, PNG and SVG: `SvgContext` (core, no DOM) understands the canvas calls the graph window uses; the stage draws grid, axes, numbers, curves and analysis overlays into any such context
+- [x] PNG export of the active window (window size, scale 1 to 4), SVG export (paths, text as text); colours "screen" (as shown), "light" or "dark" independent of the screen
+- [x] Without the mouse info (position, scale pills, tangent) and without the Add preview
+- [x] Console `file.png [scale] [screen|light|dark]` and `file.svg [colours]`, buttons PNG / SVG in the Control panel (hidden where saving is not possible), Mac menu File entries "Export PNG…" and "Export SVG…", file named after the window
+- [x] Downloads take a Blob now (PNG is binary); tests (SVG context, commands), `tools/check_phase8a.py` (XML valid, size, scale, colours, download receives the file)
 
 ### 8b – Settings export and import  (open)
 

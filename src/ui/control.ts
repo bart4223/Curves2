@@ -31,10 +31,12 @@ export function setupControl(host: PanelHost, manager: CurveManager, windows: Wi
   const show = (id: string) => () => host.get(id).toggle();
 
   const saveBtn = h("button", { title: "Save the curves of the active window as a JSON file", onclick: async () => say(await files.save()) }, "Save");
+  const pngBtn = h("button", { title: "Save the visible part of the active window as a PNG picture (console: file.png [scale] [colours])", onclick: async () => say(await files.exportImage("png", 1, "screen")) }, "PNG");
+  const svgBtn = h("button", { title: "Save the visible part of the active window as an SVG picture (console: file.svg [colours])", onclick: async () => say(await files.exportImage("svg", 1, "screen")) }, "SVG");
   const saveAllBtn = h("button", { title: "Save all windows (curves, positions, grid) as one workspace file", onclick: async () => say(await files.saveAll()) }, "Save all");
   const openFile = async (asNew: boolean) => say(await files.open(asNew));
   void getDownloads().then((d) => {
-    if (!d) saveBtn.style.display = saveAllBtn.style.display = "none";
+    if (!d) saveBtn.style.display = saveAllBtn.style.display = pngBtn.style.display = svgBtn.style.display = "none";
   });
 
   const sampleSel = h("select", { title: "Ready-made curve sets" }, h("option", { value: "" }, "Samples…"), ...samples.map((s) => h("option", { value: s.id, title: s.description }, s.name)));
@@ -83,6 +85,8 @@ export function setupControl(host: PanelHost, manager: CurveManager, windows: Wi
       h("button", { onclick: () => void openFile(true), title: "Open a curve set in a new window" }, "Open as new…"),
       saveBtn,
       saveAllBtn,
+      pngBtn,
+      svgBtn,
     ),
     message,
   );

@@ -2,8 +2,9 @@
 import { observeResize } from "./dom.ts";
 import { isDark } from "./theme.ts";
 import type { Curve, CurveManager } from "../core/index.ts";
+import type { ExportScheme } from "../core/index.ts";
 import type { AnalysisKey, AnalysisOptions, Extremum } from "../core/index.ts";
-import { axisTicks, defaultAnalysis, derivativeCurve, differenceCurve, intersectionsOf, extremaOfCurve, formatTick, positionDecimals, resolveColor, rootsOfCurve, sampleCurve, tangentAt } from "../core/index.ts";
+import { SvgContext, axisTicks, defaultAnalysis, derivativeCurve, differenceCurve, intersectionsOf, extremaOfCurve, formatTick, positionDecimals, resolveColor, rootsOfCurve, sampleCurve, tangentAt } from "../core/index.ts";
 
 interface Theme {
   dark: boolean;
@@ -16,7 +17,15 @@ interface Theme {
   pill: string;
 }
 
+/** The two colour schemes as fixed values (same as the CSS variables), so an export can differ from the screen. */
+const LIGHT: Theme = { dark: false, bg: "#ffffff", grid: "#d6d6d6", grid2: "#ececec", axis: "#222222", text: "#1d1d1d", textDim: "#666666", pill: "rgba(255,255,255,0.85)" };
+const DARK: Theme = { dark: true, bg: "#1b1b1b", grid: "#3a3a3a", grid2: "#2a2a2a", axis: "#e0e0e0", text: "#e8e8e8", textDim: "#9a9a9a", pill: "rgba(27,27,27,0.85)" };
+
 export interface Stage {
+  /** The visible part of the window as a PNG (scale 1 = window size in pixels). */
+  exportPng(scale: number, scheme: ExportScheme): Promise<Blob>;
+  /** The visible part of the window as an SVG document. */
+  exportSvg(scheme: ExportScheme): string;
   invalidate(): void;
   /** A dashed curve that is not in the manager (live preview of the Add panel). */
   setPreview(curve: Curve | null): void;
@@ -78,8 +87,8 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
   function frame(): void {
     scheduled = false;
     if (window.devicePixelRatio !== dpr) applySize();
-    if (dirty.grid) drawGrid();
-    if (dirty.curves) drawCurves();
+    if (dirty.grid) drawGrid(context(layerGrid), theme);
+    if (dirty.curves) drawCurves(context(layerCurves), theme);
     if (dirty.top) drawTop();
     dirty.grid = dirty.curves = dirty.top = false;
   }
@@ -104,10 +113,10 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
   }
 
   // ---- layer 0: background, grid, axes, ticks and numbers ----
-  function drawGrid(): void {
+  type Ctx = CanvasRenderingContext2D | SvgContext;
+  function drawGrid(ctx: Ctx, theme: Theme): void {
     const view = manager.view;
     const { width: w, height: h } = view;
-    const ctx = context(layerGrid);
     ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, w, h);
     const xt = axisTicks(view.xMin, view.xMax, view.pxPerUnit);
@@ -209,7 +218,7 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
   }
 
   // ---- layer 1: curves ----
-  function strokeCurve(ctx: CanvasRenderingContext2D, curve: Curve): void {
+  function strokeCurve(ctx: Ctx, curve: Curve): void {
     const view = manager.view;
     for (const seg of sampleCurve(curve, view)) {
       ctx.beginPath();
@@ -222,10 +231,9 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
     }
   }
 
-  function drawCurves(): void {
+  function drawCurves(ctx: Ctx, theme: Theme, clear = true): void {
     const view = manager.view;
-    const ctx = context(layerCurves);
-    ctx.clearRect(0, 0, view.width, view.height);
+    if (clear) ctx.clearRect(0, 0, view.width, view.height);
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     for (const curve of manager.all) {
@@ -240,11 +248,11 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
       strokeCurve(ctx, preview);
       ctx.setLineDash([]);
     }
-    drawAnalysis(ctx);
+    drawAnalysis(ctx, theme);
   }
 
   /** Derivative (dashed), roots (rings on the x axis) and extrema (diamonds) of the current curve. */
-  function drawAnalysis(ctx: CanvasRenderingContext2D): void {
+  function drawAnalysis(ctx: Ctx, theme: Theme): void {
     const c = manager.currentCurve;
     if (!c || !(analysis.derivative || analysis.roots || analysis.extrema || analysis.difference || analysis.intersections)) return;
     const view = manager.view;
@@ -443,7 +451,31 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
   observeResize(stageEl, () => applySize());
   applySize();
 
+  const schemeTheme = (scheme: ExportScheme): Theme => (scheme === "light" ? LIGHT : scheme === "dark" ? DARK : theme);
+
   return {
+    async exportPng(scale, scheme) {
+      const view = manager.view;
+      const k = Math.min(4, Math.max(1, scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(view.width * k);
+      canvas.height = Math.round(view.height * k);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("no 2d canvas");
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+      const th = schemeTheme(scheme);
+      drawGrid(ctx, th);
+      drawCurves(ctx, th, false);
+      return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("the picture could not be made"))), "image/png"));
+    },
+    exportSvg(scheme) {
+      const view = manager.view;
+      const ctx = new SvgContext(view.width, view.height);
+      const th = schemeTheme(scheme);
+      drawGrid(ctx, th);
+      drawCurves(ctx, th, false);
+      return ctx.toSvg();
+    },
     invalidate: () => invalidate(),
     setPreview(curve) {
       preview = curve;
