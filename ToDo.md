@@ -139,7 +139,7 @@ Decision: independent windows (variant B). Every graph window has its own curve 
 
 Each part is delivered and tested on its own and starts only on Bart4223's go. Order from small to large; it can be changed.
 
-### 8a – Export as picture  (done, waiting for test)
+### 8a – Export as picture  (done, tested)
 
 - [x] One drawing code for screen, PNG and SVG: `SvgContext` (core, no DOM) understands the canvas calls the graph window uses; the stage draws grid, axes, numbers, curves and analysis overlays into any such context
 - [x] PNG export of the active window (window size, scale 1 to 4), SVG export (paths, text as text); colours "screen" (as shown), "light" or "dark" independent of the screen
