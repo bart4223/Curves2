@@ -5,6 +5,7 @@ import { createEnv } from "./ui/appenv.ts";
 import { setupConsole } from "./ui/console.ts";
 import { setupDesktop } from "./ui/desktop.ts";
 import { createFileActions } from "./ui/fileactions.ts";
+import { createSettingsIo } from "./ui/settingsio.ts";
 import { setupAnalysisPanel } from "./ui/analysispanel.ts";
 import { AnimationUi, setupAnimationPanel } from "./ui/animation.ts";
 import { setupAddPanel } from "./ui/add.ts";
@@ -51,11 +52,12 @@ const cons = setupConsole(host.get("console"));
 setupAnalysisPanel(host.get("analysis"), manager, stage, active.onSwitch);
 const animUi = new AnimationUi(ws);
 setupAnimationPanel(host.get("animation"), animUi, manager, app);
-const env = createEnv(windows, host, app, cons, files, animUi.control);
+const settingsIo = createSettingsIo(windows, host, app, editor, () => save());
+const env = createEnv(windows, host, app, cons, files, animUi.control, settingsIo);
 cons.setEnv(env);
 const resetAll = () => void cons.exec("reset.all");
-setupManagerPanel(host.get("manager"), manager, stage, app, resetAll);
 windows.onMessage = setupControl(host, manager, windows, files);
+setupManagerPanel(host.get("manager"), manager, stage, app, resetAll, settingsIo, (m) => windows.onMessage?.(m));
 
 // switching the window: the open Add preview goes away, the editor shows the new window's curves
 active.onSwitch(() => {

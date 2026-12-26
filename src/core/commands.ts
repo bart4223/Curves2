@@ -16,6 +16,8 @@ import type { WindowEntry, Workspace } from "./workspace.ts";
 import type { GridData } from "./workspacefile.ts";
 import { samples } from "./samples.ts";
 import type { ThemeMode } from "./settings.ts";
+import type { SettingsPart } from "./settingsfile.ts";
+import { SETTINGS_PARTS } from "./settingsfile.ts";
 import type { ExportScheme } from "./svgcontext.ts";
 import { EXPORT_SCHEMES } from "./svgcontext.ts";
 
@@ -57,6 +59,9 @@ export interface CommandEnv {
   openFile(): Promise<string>;
   saveFile(): Promise<string>;
   saveAll(): Promise<string>;
+  saveSettings(): Promise<string>;
+  /** null: ask which parts, "all": everything the file holds. */
+  openSettings(parts: SettingsPart[] | "all" | null): Promise<string>;
   exportImage(format: "png" | "svg", scale: number, scheme: ExportScheme): Promise<string>;
   openSample(id: string, asNew: boolean): string;
   random(): number;
@@ -644,6 +649,27 @@ export const commands: Command[] = [
     run: (env, a) => env.exportImage("svg", 1, schemeOf(a[0])),
   },
   {
+    name: "settings.save",
+    params: [],
+    description: "Save the settings (app switches, panel positions, all windows) as a file, to carry them to the browser page or the Mac app.",
+    menu: { group: "File", label: "Save Settings…" },
+    run: (env) => env.saveSettings(),
+  },
+  {
+    name: "settings.open",
+    params: [{ name: "what", kind: "text", optional: true, description: "all, app, layout or workspace (several with commas); without it a dialog asks" }],
+    description: "Take over the settings of a settings file.",
+    menu: { group: "File", label: "Open Settings…" },
+    run: (env, a) => {
+      if (a[0] === undefined) return env.openSettings(null);
+      const words = a[0].toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
+      if (words.length === 1 && words[0] === "all") return env.openSettings("all");
+      const bad = words.find((w) => !SETTINGS_PARTS.includes(w as SettingsPart));
+      if (bad || words.length === 0) throw new CommandError(`"${bad ?? a[0]}" is not all, ${SETTINGS_PARTS.join(", ")}`);
+      return env.openSettings([...new Set(words)] as SettingsPart[]);
+    },
+  },
+  {
     name: "sample.open",
     params: [{ name: "sample", kind: "sample", description: "sample id or name, e.g. 01 Lines" }, { name: "new", kind: "text", optional: true, description: '"new" opens it in a new window' }],
     description: "Open a ready-made curve set.",
@@ -911,7 +937,7 @@ function optionsFor(env: CommandEnv, p: CmdParam, before: string[]): string[] {
       return (c ? factorsOf(c.definition) : factorsOf(definitions[2])).map((f) => f.name);
     }
     case "text":
-      return p.name === "new" ? ["new"] : [];
+      return p.name === "new" ? ["new"] : p.name === "what" ? ["all", ...SETTINGS_PARTS] : [];
     default:
       return [];
   }

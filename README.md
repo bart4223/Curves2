@@ -44,7 +44,7 @@ Author: Bart4223
 README.md
 ToDo.md
 package.json, tsconfig.json
-src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings, workspace, workspacefile, commands, formula, animation, analysis, history, svgcontext
+src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings, workspace, workspacefile, commands, formula, animation, analysis, history, svgcontext, settingsfile
 src/ui.ts        entry point
 src/ui/          stage, graphwindow, windows, active, panels, storage, fileio, control, add, curveprops, managerprops, editor, help (console follows in Phase 5)
 src/page.html    page and styles
@@ -60,6 +60,7 @@ tools/check_phase6b.py browser check (animation)
 tools/check_phase6c.py browser check (analysis)
 tools/check_phase6d.py browser check (undo/redo, compare)
 tools/check_phase8a.py browser check (PNG and SVG export)
+tools/check_phase8b.py browser check (settings file export and import)
 tools/make_gifs.py     makes the wiki GIFs
 ```
 
@@ -102,3 +103,6 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-24 | Undo / Redo of factor changes (buttons, Ctrl/Cmd+Z, `history.*`), compare two curves: difference and intersections, 139 tests (Phase 6d) |
 | 2026-12-24 | Wiki: `wiki/wiki.md` and one GIF per phase, `tools/make_gifs.py` (Phase 7) |
 | 2026-12-24 | Export of the active window as PNG (scale 1-4) or SVG, colours as shown, light or dark, `file.png`, `file.svg`, buttons, 145 tests (Phase 8a) |
+| 2026-12-25 | Settings file: `settings.save`, `settings.open`, dialog for the parts to take over, buttons in Props, 152 tests (Phase 8b) |
+
+Note: the browser page and the Mac app keep separate storage. Use `settings.save` in one and `settings.open` in the other to carry app settings, panel positions and windows over.

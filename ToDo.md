@@ -147,12 +147,13 @@ Each part is delivered and tested on its own and starts only on Bart4223's go. O
 - [x] Console `file.png [scale] [screen|light|dark]` and `file.svg [colours]`, buttons PNG / SVG in the Control panel (hidden where saving is not possible), Mac menu File entries "Export PNG…" and "Export SVG…", file named after the window
 - [x] Downloads take a Blob now (PNG is binary); tests (SVG context, commands), `tools/check_phase8a.py` (XML valid, size, scale, colours, download receives the file)
 
-### 8b – Settings export and import  (open)
+### 8b – Settings export and import  (done, waiting for test)
 
-- [ ] Core: settings file format `curves-settings` (version, app settings, layout, optional workspace), check with messages like the other file formats
-- [ ] Console `settings.save` and `settings.open`, buttons in Props or Control, Mac menu entries
-- [ ] Import asks what to take over (app settings only, layout, workspace) and never overwrites unreadable data silently
-- [ ] Tests (round trip, wrong version, damaged file), browser check, README (browser file and Mac app keep separate storage, this is the bridge)
+- [x] Core `settingsfile.ts`: format `curves-settings` (version 1; app settings, panel layout, optional windows), check with messages, damaged parts are left out and reported, files of a newer version or other format are refused, `mergeSettings` takes chosen parts only
+- [x] Console `settings.save` and `settings.open [all|app|layout|workspace]` (several with commas), buttons "Save settings…" / "Open settings…" in the Props panel, Mac menu File entries
+- [x] Import asks what to take over (dialog with the parts the file holds and the number of windows, damaged parts listed); with a part named in the command no dialog; nothing is changed on refusal or cancel
+- [x] Imported settings are saved for the next start; "Open…" on a settings file points to the settings command
+- [x] Tests (round trip, damaged file, wrong version, merge, commands), `tools/check_phase8b.py` (two pages as browser page and Mac app), README note: browser file and Mac app keep separate storage, this is the bridge
 
 ### 8c – Area under a curve  (open)
 

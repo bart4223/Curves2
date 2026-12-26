@@ -6,8 +6,9 @@ import { h } from "./dom.ts";
 import type { Panel } from "./panels.ts";
 import type { Stage } from "./stage.ts";
 import type { AppState } from "./appstate.ts";
+import type { SettingsIo } from "./settingsio.ts";
 
-export function setupManagerPanel(panel: Panel, manager: CurveManager, stage: Stage, app: AppState, resetAll: () => void): void {
+export function setupManagerPanel(panel: Panel, manager: CurveManager, stage: Stage, app: AppState, resetAll: () => void, settings: SettingsIo, say: (text: string) => void): void {
   const lineSize = h("select", { title: "Line size of all curves" }, ...[1, 2, 3, 4, 5].map((n) => h("option", { value: String(n) }, String(n))));
   lineSize.addEventListener("change", () => manager.setAllLineSize(Number(lineSize.value)));
   const grid = h("input", { type: "checkbox", id: "mgrGrid" });
@@ -62,6 +63,9 @@ export function setupManagerPanel(panel: Panel, manager: CurveManager, stage: St
     h("div", { class: "field" }, h("label", { for: "appModern", title: "A softer look with rounded corners" }, "Modern look"), modern),
     h("div", { class: "field" }, h("label", { for: "appRestore", title: "Start with the windows and curves of the last session" }, "Restore on start"), restore),
     h("div", { class: "buttons" }, h("button", { onclick: resetAll, title: "Close all windows and start again with one window and two curves" }, "Reset all")),
+    h("div", { class: "buttons" },
+      h("button", { id: "settingsSave", title: "Save app switches, panel positions and all windows as a file (console: settings.save)", onclick: async () => say(await settings.save()) }, "Save settings…"),
+      h("button", { id: "settingsOpen", title: "Take over parts of a settings file (console: settings.open [all|app|layout|workspace])", onclick: async () => { const m = await settings.open(null); if (m) say(m); } }, "Open settings…")),
   );
   manager.addListener({ viewChanged: sync, curveChanged: sync });
   stage.onGridChange(sync);

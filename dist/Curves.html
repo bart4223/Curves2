@@ -70,6 +70,11 @@ body { position: relative; overflow: hidden; background: var(--page); color: var
 .panel button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .panel button.primary:disabled { background: var(--btn); color: var(--ink); border-color: var(--line); }
 .panel input.invalid { border-color: var(--bad); outline: 1px solid var(--bad); }
+.sd-overlay { position: fixed; inset: 0; z-index: 100000; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
+.sd-box.panel { position: static; width: min(420px, 92vw); }
+.sd-row { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.sd-row small { color: var(--ink-dim); }
+.sd-notes { font-size: 12px; color: var(--bad); }
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .combo { min-width: 110px; max-width: 160px; }
 .lbl { color: var(--ink-dim); }
@@ -1864,6 +1869,93 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     return findRoots(diff, lo, hi).map((x) => ({ x, y: a.valueAt(x) }));
   }
 
+  // src/core/settingsfile.ts
+  var SETTINGS_FORMAT = "curves-settings";
+  var SETTINGS_VERSION = 1;
+  var SETTINGS_PARTS = ["app", "layout", "workspace"];
+  var isObject3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+  function stringifySettings(s) {
+    const out = { format: SETTINGS_FORMAT, version: SETTINGS_VERSION, app: s.app, layout: s.layout };
+    if (s.workspace) out.workspace = s.workspace;
+    return JSON.stringify(out, null, 2) + "\n";
+  }
+  function checkSettings(text) {
+    const fail = (path, message) => ({ errors: [{ path, message }], notes: [], parts: [], settings: null });
+    let raw;
+    try {
+      raw = JSON.parse(text);
+    } catch (e) {
+      return fail("$", `not valid JSON: ${e.message}`);
+    }
+    if (!isObject3(raw)) return fail("$", "must be an object");
+    if (raw.format !== SETTINGS_FORMAT) return fail("format", `must be "${SETTINGS_FORMAT}"`);
+    if (typeof raw.version !== "number" || !Number.isInteger(raw.version)) return fail("version", "must be a whole number");
+    if (raw.version > SETTINGS_VERSION) return fail("version", `${raw.version} is newer than this app understands (${SETTINGS_VERSION})`);
+    const notes = [];
+    const parts = [];
+    const clean2 = defaultSettings();
+    if (raw.app !== void 0) {
+      if (!isObject3(raw.app)) notes.push("app: must be an object, left out");
+      else {
+        const a = raw.app;
+        const known = ["theme", "modern", "restore", "anim"];
+        for (const k of Object.keys(a)) if (!known.includes(k)) notes.push(`app.${k}: unknown, ignored`);
+        const parsed = parseSettings({ app: a });
+        if (parsed) {
+          clean2.app = parsed.app;
+          if (a.theme !== void 0 && a.theme !== parsed.app.theme) notes.push(`app.theme: "${String(a.theme)}" is not auto, light or dark, default used`);
+          if (a.modern !== void 0 && typeof a.modern !== "boolean") notes.push("app.modern: must be true or false, default used");
+          if (a.restore !== void 0 && typeof a.restore !== "boolean") notes.push("app.restore: must be true or false, default used");
+          if (a.anim !== void 0 && !sameAnim(a.anim, parsed.app.anim)) notes.push("app.anim: some values were not usable, defaults used for them");
+        }
+        parts.push("app");
+      }
+    }
+    if (raw.layout !== void 0) {
+      if (!isObject3(raw.layout)) notes.push("layout: must be an object, left out");
+      else {
+        const parsed = parseSettings({ layout: raw.layout });
+        if (parsed) {
+          clean2.layout = parsed.layout;
+          const dropped = Object.keys(raw.layout).length - Object.keys(parsed.layout).length;
+          if (dropped > 0) notes.push(`layout: ${dropped} panel position(s) were not usable and are left out`);
+        }
+        parts.push("layout");
+      }
+    }
+    if (raw.workspace !== void 0) {
+      const r = checkWorkspaceValue(raw.workspace);
+      if (!r.workspace) notes.push(`workspace: ${r.errors[0] ? `${r.errors[0].path} ${r.errors[0].message}` : "not usable"}, left out`);
+      else {
+        clean2.workspace = r.workspace;
+        parts.push("workspace");
+      }
+    }
+    if (parts.length === 0) {
+      return { errors: [{ path: "$", message: "the file holds no usable settings" }], notes, parts, settings: null };
+    }
+    return { errors: [], notes, parts, settings: clean2 };
+  }
+  function sameAnim(a, b) {
+    if (!isObject3(a)) return false;
+    return ["from", "to", "seconds", "mode"].every((k) => a[k] === void 0 || a[k] === b[k]);
+  }
+  function mergeSettings(current, incoming, take) {
+    const out = { ...current, layout: { ...current.layout }, app: { ...current.app, anim: { ...current.app.anim } } };
+    if (take.includes("app")) out.app = { ...incoming.app, anim: { ...incoming.app.anim } };
+    if (take.includes("layout")) out.layout = { ...incoming.layout };
+    if (take.includes("workspace")) out.workspace = incoming.workspace;
+    return out;
+  }
+  function isSettingsFile(text) {
+    try {
+      const raw = JSON.parse(text);
+      return isObject3(raw) && raw.format === SETTINGS_FORMAT;
+    } catch {
+      return false;
+    }
+  }
+
   // src/core/svgcontext.ts
   var esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   var num = (n) => String(Math.round(n * 100) / 100);
@@ -2501,6 +2593,27 @@ ${this.out.join("\n")}
       run: (env2, a) => env2.exportImage("svg", 1, schemeOf(a[0]))
     },
     {
+      name: "settings.save",
+      params: [],
+      description: "Save the settings (app switches, panel positions, all windows) as a file, to carry them to the browser page or the Mac app.",
+      menu: { group: "File", label: "Save Settings\u2026" },
+      run: (env2) => env2.saveSettings()
+    },
+    {
+      name: "settings.open",
+      params: [{ name: "what", kind: "text", optional: true, description: "all, app, layout or workspace (several with commas); without it a dialog asks" }],
+      description: "Take over the settings of a settings file.",
+      menu: { group: "File", label: "Open Settings\u2026" },
+      run: (env2, a) => {
+        if (a[0] === void 0) return env2.openSettings(null);
+        const words = a[0].toLowerCase().split(",").map((x) => x.trim()).filter(Boolean);
+        if (words.length === 1 && words[0] === "all") return env2.openSettings("all");
+        const bad = words.find((w) => !SETTINGS_PARTS.includes(w));
+        if (bad || words.length === 0) throw new CommandError(`"${bad ?? a[0]}" is not all, ${SETTINGS_PARTS.join(", ")}`);
+        return env2.openSettings([...new Set(words)]);
+      }
+    },
+    {
       name: "sample.open",
       params: [{ name: "sample", kind: "sample", description: "sample id or name, e.g. 01 Lines" }, { name: "new", kind: "text", optional: true, description: '"new" opens it in a new window' }],
       description: "Open a ready-made curve set.",
@@ -2735,7 +2848,7 @@ ${this.out.join("\n")}
         return (c2 ? factorsOf(c2.definition) : factorsOf(definitions[2])).map((f) => f.name);
       }
       case "text":
-        return p.name === "new" ? ["new"] : [];
+        return p.name === "new" ? ["new"] : p.name === "what" ? ["all", ...SETTINGS_PARTS] : [];
       default:
         return [];
     }
@@ -2924,7 +3037,7 @@ ${this.out.join("\n")}
   }
 
   // src/ui/appenv.ts
-  function createEnv(windows2, host2, app2, console2, files2, anim) {
+  function createEnv(windows2, host2, app2, console2, files2, anim, settings) {
     return {
       anim,
       workspace: windows2.ws,
@@ -2951,6 +3064,8 @@ ${this.out.join("\n")}
       openFile: () => files2.open(false),
       saveFile: () => files2.save(),
       saveAll: () => files2.saveAll(),
+      saveSettings: () => settings.save(),
+      openSettings: (parts) => settings.open(parts),
       exportImage: (format, scale, scheme) => files2.exportImage(format, scale, scheme),
       openSample: (id, asNew) => files2.openSample(id, asNew),
       random: () => Math.random()
@@ -3244,6 +3359,7 @@ ${this.out.join("\n")}
       async open(asNew) {
         const f = await pickFile();
         if (!f) return "";
+        if (isSettingsFile(f.text)) return "That is a settings file. Use Open settings\u2026 (Props) or settings.open.";
         if (fileKind(f.text) === "workspace") {
           if (asNew) return "That is a workspace file. Use Open\u2026 to replace all windows with it.";
           const r2 = checkWorkspace(f.text);
@@ -3300,6 +3416,93 @@ ${this.out.join("\n")}
         } else applyCurveSet(manager2, structuredClone(s.set));
         editor2.refresh();
         return s.description;
+      }
+    };
+  }
+
+  // src/ui/settingsdialog.ts
+  var TITLES = {
+    app: ["App settings", "colour scheme, Modern look, Restore on start, animation values"],
+    layout: ["Panel positions", "where the panels were and which were open"],
+    workspace: ["Windows and curves", "replaces all windows with the ones in the file"]
+  };
+  function askSettingsParts(fileName, check) {
+    return new Promise((resolve) => {
+      const boxes = /* @__PURE__ */ new Map();
+      const rows = check.parts.map((part) => {
+        const box2 = h("input", { type: "checkbox", id: `sd_${part}` });
+        box2.checked = true;
+        boxes.set(part, box2);
+        const detail = part === "workspace" ? `${check.settings?.workspace?.windows.length ?? 0} window(s), ${TITLES[part][1]}` : TITLES[part][1];
+        return h("label", { class: "sd-row", for: `sd_${part}` }, box2, h("span", {}, h("b", {}, TITLES[part][0]), h("br"), h("small", {}, detail)));
+      });
+      const finish = (v) => {
+        overlay.remove();
+        removeEventListener("keydown", onKey, true);
+        resolve(v);
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(null);
+        }
+      };
+      const ok = h("button", { class: "primary", id: "sd_ok", onclick: () => finish(check.parts.filter((p) => boxes.get(p)?.checked)) }, "Import");
+      const cancel = h("button", { id: "sd_cancel", onclick: () => finish(null) }, "Cancel");
+      const notes = check.notes.length ? h("div", { class: "sd-notes" }, h("b", {}, "Left out:"), ...check.notes.map((n) => h("div", {}, n))) : null;
+      const box = h(
+        "div",
+        { class: "panel sd-box", role: "dialog", "aria-label": "Import settings" },
+        h("div", { class: "panel-title" }, `Import settings from ${fileName}`),
+        h("div", { class: "panel-body" }, h("div", {}, "What should be taken over?"), ...rows, notes, h("div", { class: "buttons" }, ok, cancel))
+      );
+      const overlay = h("div", { class: "sd-overlay", onclick: (e) => {
+        if (e.target === overlay) finish(null);
+      } }, box);
+      document.body.appendChild(overlay);
+      addEventListener("keydown", onKey, true);
+      ok.focus();
+    });
+  }
+
+  // src/ui/settingsio.ts
+  function createSettingsIo(windows2, host2, app2, editor2, save2) {
+    const current = () => ({ layout: host2.layout(), app: app2.snapshot(), workspace: windows2.toData() });
+    return {
+      async save() {
+        const err = await saveText("Curves-settings.json", stringifySettings(current()));
+        return err ?? "Saved Curves-settings.json";
+      },
+      async open(wanted) {
+        const f = await pickFile();
+        if (!f) return "";
+        const check = checkSettings(f.text);
+        if (!check.settings) {
+          const e = check.errors[0];
+          return `${f.name}: ${e.path} ${e.message}`;
+        }
+        let take;
+        if (wanted === "all") take = check.parts;
+        else if (wanted) {
+          const missing = wanted.filter((p) => !check.parts.includes(p));
+          if (missing.length) return `${f.name} has no usable ${missing.join(", ")} part (it holds: ${check.parts.join(", ")})`;
+          take = wanted;
+        } else {
+          const chosen = await askSettingsParts(f.name, check);
+          if (!chosen) return "Import cancelled";
+          if (chosen.length === 0) return "Nothing chosen, nothing imported";
+          take = chosen;
+        }
+        const merged = mergeSettings(current(), check.settings, take);
+        if (take.includes("app")) app2.load(merged.app.modern, merged.app.restore, merged.app.theme, merged.app.anim);
+        if (take.includes("layout")) host2.applyLayout(merged.layout);
+        if (take.includes("workspace") && merged.workspace) {
+          windows2.applyWorkspace(merged.workspace);
+          editor2.refresh();
+        }
+        save2();
+        const left = check.notes.length ? ` (${check.notes.length} damaged part(s) left out: ${check.notes[0]})` : "";
+        return `Imported ${take.join(", ")} from ${f.name}${left}`;
       }
     };
   }
@@ -4439,7 +4642,7 @@ ${" ".repeat(pos)}^`)
   }
 
   // src/ui/managerprops.ts
-  function setupManagerPanel(panel, manager2, stage2, app2, resetAll2) {
+  function setupManagerPanel(panel, manager2, stage2, app2, resetAll2, settings, say) {
     const lineSize = h("select", { title: "Line size of all curves" }, ...[1, 2, 3, 4, 5].map((n) => h("option", { value: String(n) }, String(n))));
     lineSize.addEventListener("change", () => manager2.setAllLineSize(Number(lineSize.value)));
     const grid = h("input", { type: "checkbox", id: "mgrGrid" });
@@ -4491,7 +4694,16 @@ ${" ".repeat(pos)}^`)
       h("div", { class: "field" }, h("label", {}, "Colour scheme"), theme),
       h("div", { class: "field" }, h("label", { for: "appModern", title: "A softer look with rounded corners" }, "Modern look"), modern),
       h("div", { class: "field" }, h("label", { for: "appRestore", title: "Start with the windows and curves of the last session" }, "Restore on start"), restore),
-      h("div", { class: "buttons" }, h("button", { onclick: resetAll2, title: "Close all windows and start again with one window and two curves" }, "Reset all"))
+      h("div", { class: "buttons" }, h("button", { onclick: resetAll2, title: "Close all windows and start again with one window and two curves" }, "Reset all")),
+      h(
+        "div",
+        { class: "buttons" },
+        h("button", { id: "settingsSave", title: "Save app switches, panel positions and all windows as a file (console: settings.save)", onclick: async () => say(await settings.save()) }, "Save settings\u2026"),
+        h("button", { id: "settingsOpen", title: "Take over parts of a settings file (console: settings.open [all|app|layout|workspace])", onclick: async () => {
+          const m = await settings.open(null);
+          if (m) say(m);
+        } }, "Open settings\u2026")
+      )
     );
     manager2.addListener({ viewChanged: sync, curveChanged: sync });
     stage2.onGridChange(sync);
@@ -5520,11 +5732,12 @@ ${" ".repeat(pos)}^`)
   setupAnalysisPanel(host.get("analysis"), manager, stage, active.onSwitch);
   var animUi = new AnimationUi(ws);
   setupAnimationPanel(host.get("animation"), animUi, manager, app);
-  var env = createEnv(windows, host, app, cons, files, animUi.control);
+  var settingsIo = createSettingsIo(windows, host, app, editor, () => save());
+  var env = createEnv(windows, host, app, cons, files, animUi.control, settingsIo);
   cons.setEnv(env);
   var resetAll = () => void cons.exec("reset.all");
-  setupManagerPanel(host.get("manager"), manager, stage, app, resetAll);
   windows.onMessage = setupControl(host, manager, windows, files);
+  setupManagerPanel(host.get("manager"), manager, stage, app, resetAll, settingsIo, (m) => windows.onMessage?.(m));
   active.onSwitch(() => {
     host.get("add").hide();
     editor.refresh();

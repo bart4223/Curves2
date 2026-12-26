@@ -9,7 +9,7 @@
     "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
     "check": "tsc --noEmit",
     "gifs": "node build.mjs && python3 tools/make_gifs.py",
-    "browser": "python3 tools/check_phase3.py && python3 tools/check_phase4.py && python3 tools/check_phase5.py && python3 tools/check_phase6.py && python3 tools/check_phase6b.py && python3 tools/check_phase6c.py && python3 tools/check_phase6d.py && python3 tools/check_phase8a.py && python3 tools/check_formula_edit.py && python3 tools/check_drag.py && python3 tools/check_settings_store.py"
+    "browser": "python3 tools/check_phase3.py && python3 tools/check_phase4.py && python3 tools/check_phase5.py && python3 tools/check_phase6.py && python3 tools/check_phase6b.py && python3 tools/check_phase6c.py && python3 tools/check_phase6d.py && python3 tools/check_phase8a.py && python3 tools/check_phase8b.py && python3 tools/check_formula_edit.py && python3 tools/check_drag.py && python3 tools/check_settings_store.py"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

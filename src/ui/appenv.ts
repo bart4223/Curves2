@@ -4,12 +4,13 @@ import { startWorkspace } from "../core/index.ts";
 import { isDark } from "./theme.ts";
 import type { AppState } from "./appstate.ts";
 import type { Console } from "./console.ts";
+import type { SettingsIo } from "./settingsio.ts";
 import type { FileActions } from "./fileactions.ts";
 import { saveText } from "./fileio.ts";
 import type { PanelHost } from "./panels.ts";
 import type { WindowsUi } from "./windows.ts";
 
-export function createEnv(windows: WindowsUi, host: PanelHost, app: AppState, console: Console, files: FileActions, anim: AnimControl): CommandEnv {
+export function createEnv(windows: WindowsUi, host: PanelHost, app: AppState, console: Console, files: FileActions, anim: AnimControl, settings: SettingsIo): CommandEnv {
   return {
     anim,
     workspace: windows.ws,
@@ -36,6 +37,8 @@ export function createEnv(windows: WindowsUi, host: PanelHost, app: AppState, co
     openFile: () => files.open(false),
     saveFile: () => files.save(),
     saveAll: () => files.saveAll(),
+    saveSettings: () => settings.save(),
+    openSettings: (parts) => settings.open(parts),
     exportImage: (format, scale, scheme) => files.exportImage(format, scale, scheme),
     openSample: (id, asNew) => files.openSample(id, asNew),
     random: () => Math.random(),

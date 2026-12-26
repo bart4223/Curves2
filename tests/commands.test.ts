@@ -49,6 +49,8 @@ function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]
     openFile: async () => "opened",
     saveFile: async () => "saved",
     saveAll: async () => "saved all",
+    saveSettings: async () => "saved settings",
+    openSettings: async (parts) => `opened settings ${parts === null ? "ask" : parts === "all" ? "all" : parts.join("+")}`,
     exportImage: async (format, scale, scheme) => `exported ${format} ${scale} ${scheme}`,
     openSample: (id, asNew) => `sample ${id}${asNew ? " new" : ""}`,
     random: () => seq[0],
@@ -371,4 +373,16 @@ test("export commands", async () => {
   await assert.rejects(() => run("file.png 5"), /scale must be from 1 to 4/);
   await assert.rejects(() => run("file.png 2 blue"), /not screen, light, dark/);
   await assert.rejects(() => run("file.svg 2"), /not screen, light, dark/);
+});
+
+test("settings commands", async () => {
+  const env = makeEnv();
+  const run = (l: string) => runLine(env, l);
+  assert.equal(await run("settings.save"), "saved settings");
+  assert.equal(await run("settings.open"), "opened settings ask");
+  assert.equal(await run("settings.open all"), "opened settings all");
+  assert.equal(await run("settings.open app"), "opened settings app");
+  assert.equal(await run("settings.open APP,layout"), "opened settings app+layout");
+  assert.equal(await run("settings.open app,app"), "opened settings app");
+  await assert.rejects(() => run("settings.open colours"), /"colours" is not all, app, layout, workspace/);
 });

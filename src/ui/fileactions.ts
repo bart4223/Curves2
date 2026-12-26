@@ -1,6 +1,6 @@
 // Open, save and samples as actions that return a message (used by the buttons and by the commands).
 import type { CurveManager, ExportScheme } from "../core/index.ts";
-import { applyCurveSet, checkCurveSet, checkWorkspace, curveSetFromManager, fileKind, safeFileName, samples, stringifyCurveSet, stringifyWorkspace } from "../core/index.ts";
+import { applyCurveSet, checkCurveSet, checkWorkspace, curveSetFromManager, fileKind, isSettingsFile, safeFileName, samples, stringifyCurveSet, stringifyWorkspace } from "../core/index.ts";
 import type { Editor } from "./editor.ts";
 import { pickFile, saveText } from "./fileio.ts";
 import type { WindowsUi } from "./windows.ts";
@@ -21,6 +21,7 @@ export function createFileActions(windows: WindowsUi, manager: CurveManager, edi
     async open(asNew) {
       const f = await pickFile();
       if (!f) return "";
+      if (isSettingsFile(f.text)) return "That is a settings file. Use Open settings… (Props) or settings.open.";
       if (fileKind(f.text) === "workspace") {
         if (asNew) return "That is a workspace file. Use Open… to replace all windows with it.";
         const r = checkWorkspace(f.text);

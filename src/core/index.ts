@@ -17,3 +17,4 @@ export * from "./commands.ts";
 export * from "./analysis.ts";
 export * from "./history.ts";
 export * from "./svgcontext.ts";
+export * from "./settingsfile.ts";
