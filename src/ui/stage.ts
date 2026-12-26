@@ -3,8 +3,8 @@ import { observeResize } from "./dom.ts";
 import { isDark } from "./theme.ts";
 import type { Curve, CurveManager } from "../core/index.ts";
 import type { ExportScheme } from "../core/index.ts";
-import type { AnalysisKey, AnalysisOptions, Extremum } from "../core/index.ts";
-import { SvgContext, axisTicks, defaultAnalysis, derivativeCurve, differenceCurve, intersectionsOf, extremaOfCurve, formatTick, positionDecimals, resolveColor, rootsOfCurve, sampleCurve, tangentAt } from "../core/index.ts";
+import type { AnalysisKey, AnalysisOptions, AreaOptions, Extremum, IntegralResult } from "../core/index.ts";
+import { SvgContext, axisTicks, defaultAnalysis, defaultArea, describeIntegral, integralBetween, integralOfCurve, derivativeCurve, differenceCurve, intersectionsOf, extremaOfCurve, formatTick, positionDecimals, resolveColor, rootsOfCurve, sampleCurve, tangentAt } from "../core/index.ts";
 
 interface Theme {
   dark: boolean;
@@ -38,6 +38,11 @@ export interface Stage {
   /** The curve the current one is compared with (id), or null. */
   getCompare(): string | null;
   setCompare(id: string | null): void;
+  /** Limits and mode of the area display (switch "integral" in the analysis options). */
+  getArea(): AreaOptions;
+  setArea(a: Partial<AreaOptions>): void;
+  /** The integral as the window shows it now (limits default to the visible part), or null without a current curve. */
+  areaResult(): { from: number; to: number; between: boolean; other: string | null; result: IntegralResult } | null;
 }
 
 function readTheme(): Theme {
@@ -69,6 +74,8 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
   const analysis = defaultAnalysis();
   const analysisListeners: Array<() => void> = [];
   let compareId: string | null = null;
+  const area = defaultArea();
+  let areaCache: { key: string; value: ReturnType<Stage["areaResult"]> } | null = null;
   let hits: { key: string; points: Array<{ x: number; y: number }> } | null = null;
   let marks: { key: string; roots: number[]; extrema: Extremum[] } | null = null;
 
@@ -251,12 +258,74 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
     drawAnalysis(ctx, theme);
   }
 
+  const curveKey = (c: Curve) => `${c.id}|${c.formula}|${JSON.stringify(c.params)}|${JSON.stringify(c.areas)}`;
+
+  function areaResult(): ReturnType<Stage["areaResult"]> {
+    const c = manager.currentCurve;
+    if (!c) return null;
+    const view = manager.view;
+    const other = area.between && compareId ? manager.getById(compareId) : undefined;
+    const second = other && other !== c ? other : undefined;
+    const from = area.from ?? view.xMin;
+    const to = area.to ?? view.xMax;
+    const key = `${curveKey(c)}|${second ? curveKey(second) : ""}|${from}|${to}`;
+    if (areaCache && areaCache.key === key) return areaCache.value;
+    const result = second ? integralBetween(c, second, from, to) : integralOfCurve(c, from, to);
+    const value = { from, to, between: !!second, other: second ? second.name : null, result };
+    areaCache = { key, value };
+    return value;
+  }
+
+  /** Hatching between the curve and the x axis (or the compare curve) from limit to limit; two shades for above and below. */
+  function drawArea(ctx: Ctx, theme: Theme): void {
+    const c = manager.currentCurve;
+    const r = areaResult();
+    if (!c || !r) return;
+    const view = manager.view;
+    const other = r.between && compareId ? manager.getById(compareId) : undefined;
+    const lo = Math.min(r.from, r.to);
+    const hi = Math.max(r.from, r.to);
+    const x0 = Math.max(0, view.toPixel(lo, 0).x);
+    const x1 = Math.min(view.width, view.toPixel(hi, 0).x);
+    const col = resolveColor(c.color, theme.dark);
+    ctx.lineWidth = 2;
+    for (let px = Math.ceil(x0 / 4) * 4 + 1; px <= x1; px += 4) {
+      const x = view.toUnit(px, 0).x;
+      const up = c.valueAt(x);
+      const low = other ? other.valueAt(x) : 0;
+      if (!Number.isFinite(up) || !Number.isFinite(low)) continue;
+      const pa = view.toPixel(x, up).y;
+      const pb = view.toPixel(x, low).y;
+      ctx.strokeStyle = up >= low ? col : theme.text;
+      ctx.globalAlpha = up >= low ? 0.45 : 0.3;
+      ctx.beginPath();
+      ctx.moveTo(px, Math.max(-5, Math.min(view.height + 5, pa)));
+      ctx.lineTo(px, Math.max(-5, Math.min(view.height + 5, pb)));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // the limits
+    ctx.strokeStyle = theme.text;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 4]);
+    for (const x of [lo, hi]) {
+      const px = view.toPixel(x, 0).x;
+      if (px < 0 || px > view.width) continue;
+      ctx.beginPath();
+      ctx.moveTo(px, 0);
+      ctx.lineTo(px, view.height);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
   /** Derivative (dashed), roots (rings on the x axis) and extrema (diamonds) of the current curve. */
   function drawAnalysis(ctx: Ctx, theme: Theme): void {
     const c = manager.currentCurve;
-    if (!c || !(analysis.derivative || analysis.roots || analysis.extrema || analysis.difference || analysis.intersections)) return;
+    if (!c || !(analysis.derivative || analysis.roots || analysis.extrema || analysis.difference || analysis.intersections || analysis.integral)) return;
     const view = manager.view;
     const col = resolveColor(c.color, theme.dark);
+    if (analysis.integral) drawArea(ctx, theme);
     if (analysis.derivative) {
       ctx.strokeStyle = col;
       ctx.globalAlpha = 0.65;
@@ -372,6 +441,10 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
         const d = positionDecimals(ppu);
         pill(`x ${t.x.toFixed(d)}  ·  y ${t.y.toFixed(d)}  ·  slope ${Number(t.slope.toPrecision(4))}`, true, h - 45);
       }
+    }
+    if (analysis.integral) {
+      const r = areaResult();
+      if (r) pill(r.result.value === null ? `Area: ${r.result.problem}` : describeIntegral(r.result, r.between).replace(/;.*$/, ""), false, h - 45);
     }
     if (manager.all.length === 0 && !preview) {
       ctx.fillStyle = theme.textDim;
@@ -498,6 +571,15 @@ export function createStage(manager: CurveManager, stageEl: HTMLElement, layerGr
       for (const cb of analysisListeners) cb();
     },
     onAnalysisChange: (cb) => analysisListeners.push(cb),
+    getArea: () => ({ ...area }),
+    setArea(a) {
+      const next = { ...area, ...a };
+      if (next.from === area.from && next.to === area.to && next.between === area.between) return;
+      Object.assign(area, next);
+      invalidate({ curves: true, top: true });
+      for (const cb of analysisListeners) cb();
+    },
+    areaResult,
     getCompare: () => compareId,
     setCompare(id) {
       if (compareId === id) return;

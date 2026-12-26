@@ -18,6 +18,8 @@ export function createEnv(windows: WindowsUi, host: PanelHost, app: AppState, co
     setGrid: (w, g) => windows.of(w).stage.setGrid(g.show, g.alt),
     getAnalysis: (w) => windows.of(w).stage.getAnalysis(),
     setAnalysis: (w, k, on) => windows.of(w).stage.setAnalysis(k, on),
+    getArea: (w) => windows.of(w).stage.getArea(),
+    setArea: (w, a) => windows.of(w).stage.setArea(a),
     getCompare: (w) => windows.of(w).stage.getCompare(),
     setCompare: (w, id) => windows.of(w).stage.setCompare(id),
     arrangeWindows: () => windows.arrange(),

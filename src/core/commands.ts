@@ -9,6 +9,8 @@ import type { CurveManager } from "./manager.ts";
 import { isValidColor, palette } from "./palette.ts";
 import { SCALE_PRESETS } from "./view.ts";
 import type { AnalysisKey, AnalysisOptions } from "./analysis.ts";
+import type { AreaOptions } from "./integral.ts";
+import { describeIntegral, integralBetween, integralOfCurve } from "./integral.ts";
 import { ANALYSIS_KEYS, clean, extremaOfCurve, intersectionsOf, rootsOfCurve, tangentAt, tangentEquation } from "./analysis.ts";
 import type { AnimMode } from "./animation.ts";
 import { ANIM_MODES } from "./animation.ts";
@@ -44,6 +46,8 @@ export interface CommandEnv {
   getCompare(w: WindowEntry): string | null;
   setCompare(w: WindowEntry, curveId: string | null): void;
   setAnalysis(w: WindowEntry, key: AnalysisKey, on: boolean): void;
+  getArea(w: WindowEntry): AreaOptions;
+  setArea(w: WindowEntry, a: Partial<AreaOptions>): void;
   resetAll(): void;
   arrangeWindows(): void;
   panelNames(): string[];
@@ -522,6 +526,7 @@ export const commands: Command[] = [
       tangent: "Draw the tangent of the current curve at the mouse position.",
       difference: "Draw the difference current curve − compare curve (dotted). See analysis.compare.",
       intersections: "Mark where the current curve meets the compare curve. See analysis.compare.",
+      integral: "Hatch the area between the current curve and the x axis (or the compare curve) and show its value. See analysis.area.",
     }[key],
     run: (env, a) => {
       const w = env.workspace.active;
@@ -530,6 +535,42 @@ export const commands: Command[] = [
       return `${key} ${on ? "on" : "off"}`;
     },
   })),
+  {
+    name: "analysis.area",
+    params: [{ name: "from", kind: "number", optional: true, description: "left limit, default the left edge of the window" }, { name: "to", kind: "number", optional: true, description: "right limit, default the right edge of the window" }],
+    description: "Area under the current curve between two limits (hatched and listed). Without limits the visible part is used. Poles and gaps give no number.",
+    run: (env, a) => {
+      const w = env.workspace.active;
+      const m = w.manager;
+      const c = m.currentCurve;
+      if (!c) throw new CommandError("there is no current curve");
+      if ((a[0] === undefined) !== (a[1] === undefined)) throw new CommandError("give both limits, or none for the visible part");
+      const from = a[0] === undefined ? null : num(a[0], "from");
+      const to = a[1] === undefined ? null : num(a[1], "to");
+      env.setArea(w, { from, to });
+      env.setAnalysis(w, "integral", true);
+      const area = env.getArea(w);
+      const lo = area.from ?? m.view.xMin;
+      const hi = area.to ?? m.view.xMax;
+      const other = area.between ? m.getById(env.getCompare(w) ?? "") : undefined;
+      const second = other && other !== c ? other : undefined;
+      const r = second ? integralBetween(c, second, lo, hi) : integralOfCurve(c, lo, hi);
+      return `${second ? `${c.name} − ${second.name}` : c.name}, x from ${fmt(lo)} to ${fmt(hi)}: ${describeIntegral(r, !!second)}`;
+    },
+  },
+  {
+    name: "analysis.between",
+    params: [P.onoff],
+    description: "Area between the current curve and the compare curve instead of the x axis (see analysis.compare).",
+    run: (env, a) => {
+      const w = env.workspace.active;
+      const on = onoff(a[0], env.getArea(w).between);
+      env.setArea(w, { between: on });
+      if (on) env.setAnalysis(w, "integral", true);
+      const hasOther = !!env.getCompare(w);
+      return `area between curves ${on ? "on" : "off"}${on && !hasOther ? " (pick a compare curve with analysis.compare)" : ""}`;
+    },
+  },
   {
     name: "analysis.list",
     params: [],

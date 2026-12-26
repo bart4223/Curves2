@@ -44,7 +44,7 @@ Author: Bart4223
 README.md
 ToDo.md
 package.json, tsconfig.json
-src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings, workspace, workspacefile, commands, formula, animation, analysis, history, svgcontext, settingsfile
+src/core/        params, definition, palette, curve, view, sampler, grid, manager, files, samples, settings, workspace, workspacefile, commands, formula, animation, analysis, history, svgcontext, settingsfile, integral
 src/ui.ts        entry point
 src/ui/          stage, graphwindow, windows, active, panels, storage, fileio, control, add, curveprops, managerprops, editor, help (console follows in Phase 5)
 src/page.html    page and styles
@@ -61,6 +61,7 @@ tools/check_phase6c.py browser check (analysis)
 tools/check_phase6d.py browser check (undo/redo, compare)
 tools/check_phase8a.py browser check (PNG and SVG export)
 tools/check_phase8b.py browser check (settings file export and import)
+tools/check_phase8c.py browser check (area under a curve)
 tools/make_gifs.py     makes the wiki GIFs
 ```
 

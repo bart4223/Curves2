@@ -16,12 +16,12 @@ export interface Tangent {
   slope: number;
 }
 
-export const ANALYSIS_KEYS = ["roots", "extrema", "derivative", "tangent", "difference", "intersections"] as const;
+export const ANALYSIS_KEYS = ["roots", "extrema", "derivative", "tangent", "difference", "intersections", "integral"] as const;
 export type AnalysisKey = (typeof ANALYSIS_KEYS)[number];
 export type AnalysisOptions = Record<AnalysisKey, boolean>;
 
 export function defaultAnalysis(): AnalysisOptions {
-  return { roots: false, extrema: false, derivative: false, tangent: false, difference: false, intersections: false };
+  return { roots: false, extrema: false, derivative: false, tangent: false, difference: false, intersections: false, integral: false };
 }
 
 /** Numeric noise like -8e-13 shows as 0. */

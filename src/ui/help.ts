@@ -20,7 +20,7 @@ export function setupHelpPanel(panel: Panel): void {
       h("li", {}, "…: name, colour, line size, factors and x areas of the current curve"),
       h("li", {}, "Props: line size of all curves, grid, scale"),
       h("li", {}, "Animate: let a factor of the current curve run from a start to an end value (loop, ping-pong or once); Step moves a twentieth of a pass"),
-      h("li", {}, "Analyze: mark roots and extrema of the current curve, draw its derivative, show the tangent at the mouse position; compare it with another curve (difference, intersections)"),
+      h("li", {}, "Analyze: mark roots and extrema of the current curve, draw its derivative, show the tangent at the mouse position; compare it with another curve (difference, intersections); hatch the area under the curve between two limits and show its value (analysis.area, also between two curves)"),
       h("li", {}, "Undo / Redo (Ctrl+Z, Ctrl+Shift+Z, Cmd on the Mac): step back and forward through factor changes; animation frames are not recorded"),
       h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),
       h("li", {}, "Open / Save: curve sets as JSON files; Samples: ready-made sets"),

@@ -1,6 +1,6 @@
 // Analysis panel: switches for roots, extrema, derivative and tangent of the current curve, plus a list of the values.
 import type { AnalysisKey, CurveManager } from "../core/index.ts";
-import { ANALYSIS_KEYS, clean, extremaOfCurve, intersectionsOf, rootsOfCurve } from "../core/index.ts";
+import { ANALYSIS_KEYS, clean, describeIntegral, extremaOfCurve, intersectionsOf, rootsOfCurve } from "../core/index.ts";
 import { h } from "./dom.ts";
 import type { Panel } from "./panels.ts";
 import type { Stage } from "./stage.ts";
@@ -12,6 +12,7 @@ const LABELS: Record<AnalysisKey, [string, string]> = {
   tangent: ["Tangent at the mouse", "Tangent line and slope at the mouse position"],
   difference: ["Difference", "Current curve minus the compare curve, dotted"],
   intersections: ["Intersections", "Crosses where the current curve meets the compare curve"],
+  integral: ["Area", "Hatches the area between the curve and the x axis (or the compare curve) from limit to limit and shows its value"],
 };
 
 const fmt = (n: number) => Number(clean(n).toPrecision(5)).toString();
@@ -27,8 +28,31 @@ export function setupAnalysisPanel(panel: Panel, manager: CurveManager, stage: S
   const cmpSel = h("select", { id: "ana_compare", title: "Curve to compare the current curve with" });
   cmpSel.addEventListener("change", () => stage.setCompare(cmpSel.value || null));
   const cmpRow = h("div", { class: "field", title: "Curve to compare the current curve with" }, h("label", { for: "ana_compare" }, "Compare with"), cmpSel);
+  const limit = (id: string, label: string, key: "from" | "to") => {
+    const input = h("input", { type: "text", id, class: "num", placeholder: "visible edge", title: `${label} limit of the area; empty means the edge of the window`, inputmode: "decimal" });
+    input.addEventListener("change", () => {
+      const t = input.value.trim().replace(",", ".");
+      const v = t === "" ? null : Number(t);
+      if (v !== null && !Number.isFinite(v)) {
+        input.value = "";
+        stage.setArea({ [key]: null });
+        return;
+      }
+      stage.setArea({ [key]: v });
+      if (v !== null) stage.setAnalysis("integral", true);
+    });
+    return { input, row: h("div", { class: "field", title: `${label} limit of the area` }, h("label", { for: id }, `Area ${label.toLowerCase()}`), input) };
+  };
+  const fromF = limit("ana_from", "From", "from");
+  const toF = limit("ana_to", "To", "to");
+  const betweenBox = h("input", { type: "checkbox", id: "ana_between" });
+  betweenBox.addEventListener("change", () => {
+    stage.setArea({ between: betweenBox.checked });
+    if (betweenBox.checked) stage.setAnalysis("integral", true);
+  });
+  const betweenRow = h("div", { class: "field", title: "Area between the current curve and the compare curve" }, h("label", { for: "ana_between" }, "Area between curves"), betweenBox);
   const out = h("pre", { class: "analysis-out" });
-  panel.body.append(...rows.slice(0, 4), cmpRow, ...rows.slice(4), h("h4", {}, "Visible part"), out);
+  panel.body.append(...rows.slice(0, 4), cmpRow, ...rows.slice(4), fromF.row, toF.row, betweenRow, h("h4", {}, "Visible part"), out);
 
   // The select is rebuilt only when ids, names or the current curve change, so an open list is not closed by animation frames.
   let cmpSig = "";
@@ -59,6 +83,10 @@ export function setupAnalysisPanel(panel: Panel, manager: CurveManager, stage: S
       const a = stage.getAnalysis();
       for (const [k, b] of boxes) b.checked = a[k];
       syncCompare();
+      const ar = stage.getArea();
+      if (document.activeElement !== fromF.input) fromF.input.value = ar.from === null ? "" : String(ar.from);
+      if (document.activeElement !== toF.input) toF.input.value = ar.to === null ? "" : String(ar.to);
+      betweenBox.checked = ar.between;
       const c = manager.currentCurve;
       if (!c) {
         out.textContent = "No curve is selected.";
@@ -79,6 +107,14 @@ export function setupAnalysisPanel(panel: Panel, manager: CurveManager, stage: S
         lines.push("", pts.length ? `Intersections with ${other.name} (${pts.length})` : `Intersections with ${other.name}: none`);
         for (const q of pts.slice(0, 12)) lines.push(`  x = ${fmt(q.x)}, y = ${fmt(q.y)}`);
         if (pts.length > 12) lines.push(`  … ${pts.length - 12} more`);
+      }
+      if (a.integral) {
+        const r = stage.areaResult();
+        if (r) {
+          lines.push("", `Area from x = ${fmt(r.from)} to ${fmt(r.to)}${r.other ? ` (${c.name} − ${r.other})` : ""}`);
+          lines.push(r.result.value === null ? `  no value: ${r.result.problem}` : `  ${describeIntegral(r.result, r.between).replace(/; /g, "\n  ")}`);
+          if (ar.between && !r.other) lines.push("  pick a compare curve to use this");
+        }
       }
       out.textContent = lines.join("\n");
     });

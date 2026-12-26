@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultAnalysis, menuEntries, startWorkspace, checkWorkspaceValue, Workspace, applyTab, commands, complete, findCommand, helpText, parseLine, runLine, runScript, scan, suggestion, usage } from "../src/core/index.ts";
-import type { AnalysisOptions, CommandEnv, GridData } from "../src/core/index.ts";
+import { defaultAnalysis, defaultArea, menuEntries, startWorkspace, checkWorkspaceValue, Workspace, applyTab, commands, complete, findCommand, helpText, parseLine, runLine, runScript, scan, suggestion, usage } from "../src/core/index.ts";
+import type { AnalysisOptions, AreaOptions, CommandEnv, GridData } from "../src/core/index.ts";
 
 function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]; app: Record<string, boolean>; seq: number[]; animLog: string[]; theme: { mode: "auto" | "light" | "dark"; system: boolean } } {
   const ws = new Workspace();
@@ -12,10 +12,13 @@ function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]
   const animLog: string[] = [];
   const analysisState = new Map<string, AnalysisOptions>();
   const compareState = new Map<string, string | null>();
+  const areaState = new Map<string, AreaOptions>();
   const theme = { mode: "auto" as "auto" | "light" | "dark", system: false };
   return {
     animLog,
     getAnalysis: (w) => analysisState.get(w.id) ?? defaultAnalysis(),
+    getArea: (w) => areaState.get(w.id) ?? defaultArea(),
+    setArea: (w, a) => void areaState.set(w.id, { ...(areaState.get(w.id) ?? defaultArea()), ...a }),
     getCompare: (w) => compareState.get(w.id) ?? null,
     setCompare: (w, id) => void compareState.set(w.id, id),
     setAnalysis: (w, k, on) => void analysisState.set(w.id, { ...(analysisState.get(w.id) ?? defaultAnalysis()), [k]: on }),
@@ -323,6 +326,31 @@ test("analysis commands", async () => {
   assert.match(String(await run("analysis.at 3")), /y = 5, slope 6, tangent y = 6·x − 13/);
   await assert.rejects(() => run("analysis.at x"), /must be a number/);
   assert.ok(findCommand("analysis.derivative"));
+});
+
+test("analysis.area gives the integral, poles give no number, between needs a compare curve", async () => {
+  const env = makeEnv();
+  const run = (l: string) => runLine(env, l);
+  await run("curve.add poly2 P");
+  const m = env.workspace.active.manager;
+  m.setCurveParam(m.currentCurve!, "a", 1);
+  m.setCurveParam(m.currentCurve!, "b", 0);
+  m.setCurveParam(m.currentCurve!, "c", 0);
+  const out = String(await run("analysis.area 0 3"));
+  assert.match(out, /x from 0 to 3: integral 9, area 9 \(above 9, below 0\)/);
+  assert.equal(env.getAnalysis(env.workspace.active).integral, true);
+  assert.deepEqual(env.getArea(env.workspace.active), { from: 0, to: 3, between: false });
+  assert.match(String(await run("analysis.area 3 0")), /integral -9/);
+  await assert.rejects(() => run("analysis.area 1"), /both limits/);
+  assert.match(String(await run("analysis.area")), /x from -?[\d.]+ to [\d.]+: integral/);
+  assert.equal(env.getArea(env.workspace.active).from, null);
+  assert.match(String(await run("analysis.between on")), /pick a compare curve/);
+  assert.equal(env.getArea(env.workspace.active).between, true);
+  assert.equal(await run("analysis.integral off"), "integral off");
+  await run("curve.add inv R");
+  await run("curve.select R");
+  assert.match(String(await run("analysis.between off")), /off/);
+  assert.match(String(await run("analysis.area -1 1")), /no value: /);
 });
 
 test("curve.formula edits an own formula and refuses families", async () => {

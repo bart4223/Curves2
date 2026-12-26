@@ -155,13 +155,13 @@ Each part is delivered and tested on its own and starts only on Bart4223's go. O
 - [x] Imported settings are saved for the next start; "Open…" on a settings file points to the settings command
 - [x] Tests (round trip, damaged file, wrong version, merge, commands), `tools/check_phase8b.py` (two pages as browser page and Mac app), README note: browser file and Mac app keep separate storage, this is the bridge
 
-### 8c – Area under a curve  (open)
+### 8c – Area under a curve  (done, waiting for test)
 
-- [ ] Core: numeric integral between two limits (adaptive Simpson), poles and gaps reported instead of a wrong number, tests against known integrals
-- [ ] Switch "Area" in the Analysis panel with limits `from` / `to` (fields, defaults to the visible part), hatching between curve and x axis, positive and negative parts in two shades
-- [ ] Value shown in the panel and in the window, console `analysis.area <from> <to>` and `analysis.integral on|off`
-- [ ] Between two curves (area between current and compare curve) as an option
-- [ ] Browser check (light and dark), help, README
+- [x] Core `integral.ts`: numeric integral between two limits (adaptive Simpson, split at the roots so above and below the axis are told apart), poles and gaps reported instead of a wrong number, only over the x areas of the curve, tests against known integrals
+- [x] Switch "Area" in the Analysis panel with limits "Area from" / "Area to" (empty = edge of the window), hatching between curve and x axis, above in the curve colour and below in the text colour, limits as dotted lines (part of PNG and SVG export)
+- [x] Value in the panel and in the window (pill), console `analysis.area [from to]` (also reversed limits) and `analysis.integral on|off`
+- [x] Between two curves (current and compare curve): checkbox "Area between curves", console `analysis.between on|off`
+- [x] Browser check (light and dark), help, README
 
 ### 8d – Several animations at once  (open)
 

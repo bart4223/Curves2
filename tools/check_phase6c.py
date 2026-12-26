@@ -60,7 +60,7 @@ async def run(scheme):
         await pg.wait_for_timeout(300)
         ok(await pg.is_visible(P), S + "analysis panel opens")
         checks = await pg.eval_on_selector_all(P + " input[type=checkbox]", "e => e.map(x => x.checked)")
-        ok(checks == [True, True, True, True, False, False], S + f"panel boxes follow the commands {checks}")
+        ok(checks == [True, True, True, True, False, False, False, False], S + f"panel boxes follow the commands {checks}")
         txt = await pg.inner_text(P + " .analysis-out")
         ok("x = -2" in txt and "x = 2" in txt and "min" in txt, S + "panel lists roots and extrema")
         await pg.uncheck(P + " #ana_tangent")
