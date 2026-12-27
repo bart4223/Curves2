@@ -2,6 +2,7 @@
 // A definition knows its formula template, its parameters and how to compute y.
 import { compileFormula, FORMULA_PREFIX, isFormulaId } from "./formula.ts";
 import type { Area, ParamDef, ParamValues } from "./params.ts";
+import { T_MAX, T_MIN } from "./params.ts";
 
 export interface CurveDefinition {
   /** Stable id used in files and the console, e.g. "poly1". */
@@ -15,8 +16,15 @@ export interface CurveDefinition {
   areas: Area[];
   /** True when the curve can jump through a pole (1/x, tan): no line is drawn across the jump. */
   poles?: boolean;
-  /** Computes y; values holds x and all factors. May return NaN or Infinity. */
+  /** Computes y; values holds x and all factors. May return NaN or Infinity. Parametric curves have no y(x): NaN. */
   evaluate(v: ParamValues): number;
+  /** Only for parametric and polar curves: the point (x(t), y(t)); the definition areas are then ranges of t. */
+  parametric?: ParametricSpec;
+}
+
+/** x(t) and y(t) of a curve given by a parameter. values holds t and all factors. May return NaN or Infinity. */
+export interface ParametricSpec {
+  point(v: ParamValues): { x: number; y: number };
 }
 
 const UNBOUNDED: Area[] = [{ min: -Infinity, max: Infinity }];
@@ -26,6 +34,9 @@ function factor(name: string, def: number, description = ""): ParamDef {
 }
 
 const X: ParamDef = { name: "x", kind: "x", description: "independent variable" };
+/** The parameter of parametric curves; its range is the definition area, 0 to 2π at first. */
+export const T: ParamDef = { name: "t", kind: "t", description: "curve parameter", min: T_MIN, max: T_MAX };
+
 const Y: ParamDef = { name: "y", kind: "y", description: "function value" };
 
 export const poly1: CurveDefinition = {
@@ -119,6 +130,34 @@ export const absolute: CurveDefinition = {
   evaluate: (v) => v.a * Math.abs(v.x + v.b) + v.c,
 };
 
+export interface ParametricInput {
+  id: string;
+  name: string;
+  description: string;
+  formula: string;
+  /** Only the factors; the parameter t is added. */
+  factors: ParamDef[];
+  /** Range of t, default 0 to 2π. */
+  range?: Area;
+  poles?: boolean;
+  point(v: ParamValues): { x: number; y: number };
+}
+
+/** A curve (x(t), y(t)). Polar curves r(θ) are made with it as (r cos θ, r sin θ). */
+export function parametricDefinition(i: ParametricInput): CurveDefinition {
+  return {
+    id: i.id,
+    name: i.name,
+    description: i.description,
+    formula: i.formula,
+    params: [T, ...i.factors],
+    areas: [i.range ?? { min: T_MIN, max: T_MAX }],
+    poles: i.poles,
+    evaluate: () => NaN,
+    parametric: { point: i.point },
+  };
+}
+
 /** Registry of the built-in definitions. Own formulas are not listed, they are made from their text. */
 export const definitions: CurveDefinition[] = [poly1, poly2, poly3, sine, cosine, exponential, logarithm, inverse, absolute];
 
@@ -136,6 +175,10 @@ export function resolveDefinition(id: string): { definition?: CurveDefinition; e
   }
   const d = definitions.find((x) => x.id === id);
   return d ? { definition: d } : {};
+}
+
+export function isParametric(def: CurveDefinition): boolean {
+  return def.parametric !== undefined;
 }
 
 export function factorsOf(def: CurveDefinition): ParamDef[] {

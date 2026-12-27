@@ -175,6 +175,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
 "use strict";
 (() => {
   // src/core/params.ts
+  var T_MAX = 2 * Math.PI;
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
   }
@@ -654,8 +655,20 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
     get description() {
       return this.definition.description;
     }
-    /** y for one x. Outside the definition areas the result is NaN. */
+    /** True for curves given by (x(t), y(t)) or r(θ): the definition areas are then ranges of t. */
+    get parametric() {
+      return this.definition.parametric !== void 0;
+    }
+    /** The point for one value of t (parametric curves only). Outside the areas of t the point is (NaN, NaN). */
+    pointAt(t) {
+      const spec = this.definition.parametric;
+      if (!spec) return { x: NaN, y: NaN };
+      if (!this.areas.some((a) => t >= a.min && t <= a.max)) return { x: NaN, y: NaN };
+      return spec.point({ ...this.values, t });
+    }
+    /** y for one x. Parametric curves have no y(x): NaN. Outside the definition areas the result is NaN. */
     valueAt(x) {
+      if (this.parametric) return NaN;
       if (!this.areas.some((a) => x >= a.min && x <= a.max)) return NaN;
       return this.definition.evaluate({ ...this.values, x });
     }
@@ -742,7 +755,79 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
   };
 
   // src/core/sampler.ts
+  var MAX_STEP_PX = 4;
+  var MAX_BEND_PX = 0.35;
+  var MAX_DEPTH2 = 18;
+  function sampleParametric(curve, view, opts) {
+    const limit = (opts.limitPx ?? 1e6) / view.pxPerUnit;
+    const maxPoints = opts.maxSamples ?? 2e4;
+    const seg = [];
+    const w = view.xMax - view.xMin;
+    const hgt = view.yMax - view.yMin;
+    const near = (p) => p.x > view.xMin - w && p.x < view.xMax + w && p.y > view.yMin - hgt && p.y < view.yMax + hgt;
+    const ok = (p) => Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x - view.cx) <= limit && Math.abs(p.y - view.cy) <= limit;
+    const poles = curve.definition.poles === true;
+    const px = view.pxPerUnit;
+    let count = 0;
+    for (const area of curve.areas) {
+      if (!(area.max > area.min) || !Number.isFinite(area.min) || !Number.isFinite(area.max)) {
+        continue;
+      }
+      const pts = [];
+      const at = (t) => ({ t, p: curve.pointAt(t) });
+      const refine = (a, b, depth) => {
+        if (depth < MAX_DEPTH2 && count < maxPoints && ok(a.p) && ok(b.p) && (near(a.p) || near(b.p))) {
+          const dist = Math.hypot(b.p.x - a.p.x, b.p.y - a.p.y) * px;
+          const m = at((a.t + b.t) / 2);
+          let split = dist > MAX_STEP_PX;
+          if (!split && ok(m.p)) {
+            const dx = b.p.x - a.p.x;
+            const dy = b.p.y - a.p.y;
+            const len = Math.hypot(dx, dy);
+            const off = len === 0 ? Math.hypot(m.p.x - a.p.x, m.p.y - a.p.y) : Math.abs(dx * (m.p.y - a.p.y) - dy * (m.p.x - a.p.x)) / len;
+            split = off * px > MAX_BEND_PX;
+          } else if (!ok(m.p)) {
+            split = true;
+          }
+          if (split) {
+            refine(a, m, depth + 1);
+            refine(m, b, depth + 1);
+            return;
+          }
+        }
+        pts.push(b);
+        count++;
+      };
+      const n0 = 64;
+      let prev = at(area.min);
+      pts.push(prev);
+      for (let i = 1; i <= n0; i++) {
+        const next = at(i === n0 ? area.max : area.min + (area.max - area.min) * i / n0);
+        refine(prev, next, 0);
+        prev = next;
+      }
+      let run = [];
+      let last = null;
+      for (const { p } of pts) {
+        if (ok(p)) {
+          if (poles && last && Math.hypot(p.x - last.x, p.y - last.y) > 1.5 * Math.max(w, hgt)) {
+            seg.push(run);
+            run = [];
+          }
+          run.push({ x: p.x, y: p.y });
+          last = p;
+        } else if (run.length) {
+          seg.push(run);
+          run = [];
+          last = null;
+        }
+      }
+      if (run.length) seg.push(run);
+    }
+    return seg;
+  }
   function sampleCurve(curve, view, opts = {}) {
+    if (curve.parametric) return sampleParametric(curve, view, opts);
     const perPx = opts.samplesPerPixel ?? 1;
     const limitPx = opts.limitPx ?? 1e6;
     const maxSamples = opts.maxSamples ?? 2e4;
@@ -1933,7 +2018,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
   }
   var SAMPLES2 = 600;
   var PIECES = 16;
-  var MAX_DEPTH2 = 40;
+  var MAX_DEPTH3 = 40;
   var MAX_EVALS = 4e5;
   var fmt = (n) => Number(n.toPrecision(5)).toString();
   function failed(problem) {
@@ -1981,7 +2066,7 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       const right = (x1 - mid) / 6 * (fmid + 4 * frm + f1);
       const delta = left + right - w;
       if (Math.abs(delta) <= 15 * e) return left + right + delta / 15;
-      if (depth >= MAX_DEPTH2 || run.evals > MAX_EVALS) {
+      if (depth >= MAX_DEPTH3 || run.evals > MAX_EVALS) {
         if (Math.abs(delta) > 1e-7 * Math.max(1, Math.abs(left + right))) run.unconverged++;
         return left + right + delta / 15;
       }

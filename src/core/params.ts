@@ -1,7 +1,11 @@
 // Parameters and definition areas of a curve definition.
 // Old: CurveParameterDefinition (Kind Factor/X/Y) and CurveParameterDefinitionArea.
 
-export type ParamKind = "x" | "y" | "factor";
+export type ParamKind = "x" | "y" | "factor" | "t";
+
+/** Default range of the parameter t of parametric and polar curves: one full turn. */
+export const T_MIN = 0;
+export const T_MAX = 2 * Math.PI;
 
 export interface ParamDef {
   name: string;

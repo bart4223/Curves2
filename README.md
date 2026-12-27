@@ -107,5 +107,6 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-24 | Export of the active window as PNG (scale 1-4) or SVG, colours as shown, light or dark, `file.png`, `file.svg`, buttons, 145 tests (Phase 8a) |
 | 2026-12-25 | Settings file: `settings.save`, `settings.open`, dialog for the parts to take over, buttons in Props, 152 tests (Phase 8b) |
 | 2026-12-26 | Several animations at once per window (list in the panel, `anim.play/pause/stop/remove [factor]`), 161 tests (Phase 8d) |
+| 2026-12-27 | Core for parametric and polar curves: parameter t, points (x(t), y(t)), adaptive sampling, 170 tests (Phase 8e1, nothing visible yet) |
 
 Note: the browser page and the Mac app keep separate storage. Use `settings.save` in one and `settings.open` in the other to carry app settings, panel positions and windows over.

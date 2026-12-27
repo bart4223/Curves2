@@ -64,8 +64,22 @@ export class Curve {
     return this.definition.description;
   }
 
-  /** y for one x. Outside the definition areas the result is NaN. */
+  /** True for curves given by (x(t), y(t)) or r(θ): the definition areas are then ranges of t. */
+  get parametric(): boolean {
+    return this.definition.parametric !== undefined;
+  }
+
+  /** The point for one value of t (parametric curves only). Outside the areas of t the point is (NaN, NaN). */
+  pointAt(t: number): { x: number; y: number } {
+    const spec = this.definition.parametric;
+    if (!spec) return { x: NaN, y: NaN };
+    if (!this.areas.some((a) => t >= a.min && t <= a.max)) return { x: NaN, y: NaN };
+    return spec.point({ ...this.values, t });
+  }
+
+  /** y for one x. Parametric curves have no y(x): NaN. Outside the definition areas the result is NaN. */
   valueAt(x: number): number {
+    if (this.parametric) return NaN;
     if (!this.areas.some((a) => x >= a.min && x <= a.max)) return NaN;
     return this.definition.evaluate({ ...this.values, x });
   }

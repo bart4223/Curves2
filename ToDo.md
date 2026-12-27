@@ -171,9 +171,9 @@ Each part is delivered and tested on its own and starts only on Bart4223's go. O
 - [x] History: frames still not recorded; saved animation defaults unchanged, so old settings stay compatible
 - [x] Browser check (two factors of one curve, factors of two curves, own window), help, README
 
-### 8e – Polar and parametric curves  (open, largest part, itself in steps)
+### 8e – Polar and parametric curves  (in progress, itself in steps)
 
-- [ ] 8e1 Core: parameter `t` with range (default 0 to 2π) as a new kind of parameter, evaluator for pairs (x(t), y(t)), sampling by arc length so corners and fast parts stay smooth, tests
+- [x] 8e1 Core (done, waiting for test): parameter `t` (kind "t", default range 0 to 2π, the definition areas of such a curve are ranges of t), `parametricDefinition` for pairs (x(t), y(t)), `Curve.pointAt(t)`, sampling that splits every piece longer than 4 px or bending more than a third of a pixel from its chord (cusps stay sharp, far-off parts are not refined, poles are not bridged), tests; nothing new to see in the app yet
 - [ ] 8e2 Families: circle, ellipse, Lissajous, spiral, cardioid; polar `r(θ)` converted to the same form; definition areas for `t`
 - [ ] 8e3 Own formulas: `x=...; y=...` and `r=...` in the safe parser (extra letters become factors as before), editable afterwards, files and console (`curve.add "param:cos(t);sin(t)"`)
 - [ ] 8e4 Panels: Add and Curve panels show t range and both formulas, sliders for factors, JSON editor and file format (version bump, old files still open)
