@@ -24,10 +24,11 @@ function makeEnv(): CommandEnv & { grids: Map<string, GridData>; calls: string[]
     setAnalysis: (w, k, on) => void analysisState.set(w.id, { ...(analysisState.get(w.id) ?? defaultAnalysis()), [k]: on }),
     anim: {
       start: (f, a, b, sec, m) => (animLog.push(`start ${f} ${a} ${b} ${sec} ${m}`), "started"),
-      play: () => (animLog.push("play"), "playing"),
-      pause: () => (animLog.push("pause"), "paused"),
-      stop: () => (animLog.push("stop"), "stopped"),
-      step: (n) => (animLog.push(`step ${n}`), "stepped"),
+      play: (f) => (animLog.push(f ? `play ${f}` : "play"), "playing"),
+      pause: (f) => (animLog.push(f ? `pause ${f}` : "pause"), "paused"),
+      stop: (f) => (animLog.push(f ? `stop ${f}` : "stop"), "stopped"),
+      step: (n, f) => (animLog.push(f ? `step ${n} ${f}` : `step ${n}`), "stepped"),
+      remove: (f) => (animLog.push(f ? `remove ${f}` : "remove"), "removed"),
       status: () => "idle",
     },
     theme,
@@ -301,7 +302,13 @@ test("anim commands pass numbers and modes on, and check them", async () => {
   await runLine(env, "anim.play");
   await runLine(env, "anim.pause");
   await runLine(env, "anim.stop");
-  assert.deepEqual(env.animLog, ["start a -2 2 4 loop", "start b 0 5 2.5 pingpong", "step 1", "step -3", "play", "pause", "stop"]);
+  await runLine(env, "anim.play b");
+  await runLine(env, "anim.stop a");
+  await runLine(env, "anim.step 2 b");
+  await runLine(env, "anim.remove");
+  await runLine(env, "anim.remove c");
+  assert.deepEqual(env.animLog, ["start a -2 2 4 loop", "start b 0 5 2.5 pingpong", "step 1", "step -3", "play", "pause", "stop", "play b", "stop a", "step 2 b", "remove", "remove c"]);
+  await assert.rejects(runLine(env, "anim.play 12"), /not a factor name/);
   await assert.rejects(runLine(env, "anim.start a -2 2 4 sideways"), /not loop, pingpong, once/);
   await assert.rejects(runLine(env, "anim.start a x 2"), /number/);
   assert.deepEqual(complete(env, "anim.start a 0 1 2 ").candidates, ["loop", "pingpong", "once"]);

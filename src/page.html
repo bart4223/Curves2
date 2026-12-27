@@ -101,6 +101,13 @@ html.dark .swatch { background: var(--d) !important; }
 .status { font-size: 12px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--line); }
 .status.ok { border-color: var(--good); }
 .status.bad { border-color: var(--bad); }
+.anim-list { display: flex; flex-direction: column; gap: 4px; }
+.anim-row { display: flex; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; cursor: pointer; font-size: 12px; }
+.anim-row.sel { border-color: var(--accent, #2a62d9); }
+.anim-row .anim-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anim-row .anim-val { width: 52px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+.anim-row .anim-state { width: 16px; text-align: center; color: var(--ink-dim); }
+.anim-row button.mini { padding: 1px 6px; font-size: 11px; }
 .status ul { margin: 4px 0 0; padding-left: 16px; }
 .status .errs, .errs { color: var(--bad); }
 .status .notes { color: var(--ink-dim); }

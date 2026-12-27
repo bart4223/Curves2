@@ -101,6 +101,13 @@ html.dark .swatch { background: var(--d) !important; }
 .status { font-size: 12px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--line); }
 .status.ok { border-color: var(--good); }
 .status.bad { border-color: var(--bad); }
+.anim-list { display: flex; flex-direction: column; gap: 4px; }
+.anim-row { display: flex; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; cursor: pointer; font-size: 12px; }
+.anim-row.sel { border-color: var(--accent, #2a62d9); }
+.anim-row .anim-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anim-row .anim-val { width: 52px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+.anim-row .anim-state { width: 16px; text-align: center; color: var(--ink-dim); }
+.anim-row button.mini { padding: 1px 6px; font-size: 11px; }
 .status ul { margin: 4px 0 0; padding-left: 16px; }
 .status .errs, .errs { color: var(--bad); }
 .status .notes { color: var(--ink-dim); }
@@ -1674,6 +1681,57 @@ html.dark body.modern .panel { box-shadow: 0 8px 28px rgba(0,0,0,.5); }
       return this.value;
     }
   };
+  var AnimatorSet = class {
+    items = [];
+    /** All animations in the order they were started. */
+    get all() {
+      return [...this.items];
+    }
+    get size() {
+      return this.items.length;
+    }
+    find(curveId, factor2) {
+      const f = factor2.toLowerCase();
+      return this.items.find((i) => i.curveId === curveId && i.anim.config.factor === f);
+    }
+    forCurve(curveId) {
+      return this.items.filter((i) => i.curveId === curveId);
+    }
+    /** Starts a new animation, or starts the one of the same curve and factor again with the new settings. */
+    start(curveId, cfg) {
+      const old = this.find(curveId, cfg.factor);
+      if (old) {
+        old.anim.configure(cfg);
+        old.anim.play();
+        return old;
+      }
+      const item = { curveId, anim: new Animator(cfg) };
+      item.anim.play();
+      this.items.push(item);
+      return item;
+    }
+    remove(curveId, factor2) {
+      const i = this.find(curveId, factor2);
+      if (!i) return false;
+      this.items = this.items.filter((x) => x !== i);
+      return true;
+    }
+    removeCurve(curveId) {
+      this.items = this.items.filter((x) => x.curveId !== curveId);
+    }
+    clear() {
+      this.items = [];
+    }
+    get playing() {
+      return this.items.some((i) => i.anim.playing);
+    }
+    /** Advances all playing animations; returns those that moved. */
+    tick(dtSeconds) {
+      const moved = [];
+      for (const i of this.items) if (i.anim.tick(dtSeconds) !== null) moved.push(i);
+      return moved;
+    }
+  };
 
   // src/core/settings.ts
   function defaultAnim() {
@@ -2312,6 +2370,7 @@ ${this.out.join("\n")}
     theme: { name: "mode", kind: "theme", optional: true, description: "dark (on), light (off), auto (follow the system) or toggle (default)" },
     scheme: { name: "colours", kind: "scheme", optional: true, description: "screen (as shown, default), light or dark" },
     animmode: { name: "mode", kind: "animmode", optional: true, description: "loop (default), pingpong or once" },
+    animfactor: { name: "factor", kind: "factor", optional: true, description: "a factor of the current curve; without it all animations of the window" },
     onoff: { name: "state", kind: "onoff", optional: true, description: "on, off or toggle (default)" }
   };
   var commands = [
@@ -2822,22 +2881,23 @@ ${this.out.join("\n")}
         { name: "seconds", kind: "number", optional: true, description: "seconds for one pass, default 4" },
         P.animmode
       ],
-      description: "Animate a factor of the current curve and start playing.",
+      description: "Animate a factor of the current curve and start playing. Call it again for other factors or curves; they run side by side.",
       run: (env2, a) => {
         const mode = (a[4] ?? "loop").toLowerCase();
         return env2.anim.start(a[0], num2(a[1], "from"), num2(a[2], "to"), a[3] === void 0 ? 4 : num2(a[3], "seconds"), mode);
       }
     },
-    { name: "anim.play", params: [], description: "Play or resume the animation of the active window.", run: (env2) => env2.anim.play() },
-    { name: "anim.pause", params: [], description: "Pause the animation of the active window.", run: (env2) => env2.anim.pause() },
-    { name: "anim.stop", params: [], description: "Stop the animation and go back to the start value.", run: (env2) => env2.anim.stop() },
+    { name: "anim.play", params: [P.animfactor], description: "Play or resume the animations of the active window, or only one factor of the current curve.", run: (env2, a) => env2.anim.play(a[0]) },
+    { name: "anim.pause", params: [P.animfactor], description: "Pause the animations of the active window, or only one factor of the current curve.", run: (env2, a) => env2.anim.pause(a[0]) },
+    { name: "anim.stop", params: [P.animfactor], description: "Stop the animations and go back to the start values (all of the window, or one factor of the current curve).", run: (env2, a) => env2.anim.stop(a[0]) },
+    { name: "anim.remove", params: [P.animfactor], description: "End the animations for good (all of the window, or one factor of the current curve); the factors keep their values.", run: (env2, a) => env2.anim.remove(a[0]) },
     {
       name: "anim.step",
-      params: [{ name: "steps", kind: "number", optional: true, description: "number of steps (a twentieth of a pass each), negative goes back, default 1" }],
-      description: "Pause and move the animation by steps.",
-      run: (env2, a) => env2.anim.step(a[0] === void 0 ? 1 : num2(a[0], "steps"))
+      params: [{ name: "steps", kind: "number", optional: true, description: "number of steps (a twentieth of a pass each), negative goes back, default 1" }, P.animfactor],
+      description: "Pause and move the animations by steps (all of the window, or one factor of the current curve).",
+      run: (env2, a) => env2.anim.step(a[0] === void 0 ? 1 : num2(a[0], "steps"), a[1])
     },
-    { name: "anim.status", params: [], description: "Show what is animated in the active window.", run: (env2) => env2.anim.status() },
+    { name: "anim.status", params: [], description: "List everything that is animated in the active window.", run: (env2) => env2.anim.status() },
     {
       name: "app.dark",
       params: [P.theme],
@@ -3801,7 +3861,7 @@ ${this.out.join("\n")}
   // src/ui/animation.ts
   var AnimationUi = class {
     ws;
-    entries = /* @__PURE__ */ new Map();
+    sets = /* @__PURE__ */ new Map();
     raf = 0;
     last = 0;
     listeners = [];
@@ -3810,14 +3870,15 @@ ${this.out.join("\n")}
       this.ws = ws2;
       this.control = {
         start: (f, a, b, s, m) => this.start(f, a, b, s, m),
-        play: () => this.play(),
-        pause: () => this.pause(),
-        stop: () => this.stop(),
-        step: (n) => this.step(n),
+        play: (f) => this.each(f, "plays", (i) => i.anim.play()),
+        pause: (f) => this.each(f, "paused", (i) => i.anim.pause()),
+        stop: (f) => this.each(f, "stopped", (i) => i.anim.stop(), true),
+        step: (n, f) => this.each(f, "stepped", (i) => i.anim.step(n), true),
+        remove: (f) => this.remove(f),
         status: () => this.status()
       };
     }
-    /** Called after every tick and every change (the panel shows the value). */
+    /** Called after every tick and every change (the panel shows the values). */
     onChange(cb) {
       this.listeners.push(cb);
     }
@@ -3827,26 +3888,72 @@ ${this.out.join("\n")}
     get manager() {
       return this.ws.active.manager;
     }
-    entry() {
-      return this.entries.get(this.ws.active.id);
+    setOf(windowId) {
+      let s = this.sets.get(windowId);
+      if (!s) this.sets.set(windowId, s = new AnimatorSet());
+      return s;
     }
-    /** The curve an entry belongs to, or undefined when it was removed (then the entry goes too). */
-    curveOf(windowId, e) {
+    /** The animations of the active window with their curves; animations of removed curves go. */
+    items(windowId = this.ws.active.id) {
+      const set2 = this.setOf(windowId);
       const win = this.ws.getById(windowId);
-      const c2 = win?.manager.all.find((x) => x.id === e.curveId);
-      if (!c2) this.entries.delete(windowId);
-      return c2;
+      const out = [];
+      for (const item of set2.all) {
+        const curve = win?.manager.all.find((x) => x.id === item.curveId);
+        if (curve) out.push({ item, curve });
+        else set2.removeCurve(item.curveId);
+      }
+      return out;
     }
-    need() {
-      const e = this.entry();
-      const c2 = e && this.curveOf(this.ws.active.id, e);
-      if (!e || !c2) throw new CommandError("nothing is animated in this window, use anim.start or the Animation panel");
-      return { e, c: c2 };
+    /** The first animation of the current curve (else of the window); kept for the browser checks. */
+    entry() {
+      const all = this.items();
+      return (all.find((x) => x.curve === this.manager.currentCurve) ?? all[0])?.item;
     }
-    apply(windowId, e) {
-      const c2 = this.curveOf(windowId, e);
-      if (!c2) return;
-      this.ws.getById(windowId)?.manager.setCurveParam(c2, e.anim.config.factor, e.anim.value, false);
+    /** The animation of a factor of the current curve of the active window. */
+    itemFor(curve, factor2) {
+      return curve ? this.items().find((x) => x.curve === curve && x.item.anim.config.factor === factor2.toLowerCase())?.item : void 0;
+    }
+    apply(windowId, item) {
+      const win = this.ws.getById(windowId);
+      const c2 = win?.manager.all.find((x) => x.id === item.curveId);
+      if (c2) win.manager.setCurveParam(c2, item.anim.config.factor, item.anim.value, false);
+    }
+    /** The animations a command meant: one factor of the current curve, or all of the window. */
+    targets(factor2) {
+      const all = this.items();
+      if (factor2 === void 0) {
+        if (!all.length) throw new CommandError("nothing is animated in this window, use anim.start or the Animation panel");
+        return all;
+      }
+      const c2 = this.manager.currentCurve;
+      if (!c2) throw new CommandError("there is no current curve");
+      const f = factor2.toLowerCase();
+      const hit = all.filter((x) => x.curve === c2 && x.item.anim.config.factor === f);
+      if (!hit.length) throw new CommandError(`${c2.name} has no animation for factor "${factor2}"${all.length ? "; running here: " + all.map((x) => `${x.curve.name}.${x.item.anim.config.factor}`).join(", ") : ""}`);
+      return hit;
+    }
+    each(factor2, verb, fn, apply = false) {
+      const ts = this.targets(factor2);
+      const id = this.ws.active.id;
+      for (const t of ts) {
+        fn(t.item);
+        if (apply) this.apply(id, t.item);
+      }
+      if (ts.some((t) => t.item.anim.playing)) this.ensureTicker();
+      this.emit();
+      if (ts.length === 1) {
+        const { item, curve } = ts[0];
+        return `${curve.name}: ${item.anim.config.factor} ${verb === "plays" ? "plays" : verb === "paused" ? `paused at ${item.anim.value.toFixed(3)}` : `= ${item.anim.value.toFixed(3)}`}`;
+      }
+      return `${ts.length} animations ${verb}`;
+    }
+    remove(factor2) {
+      const ts = this.targets(factor2);
+      const set2 = this.setOf(this.ws.active.id);
+      for (const t of ts) set2.remove(t.curve.id, t.item.anim.config.factor);
+      this.emit();
+      return ts.length === 1 ? `${ts[0].curve.name}: animation of ${ts[0].item.anim.config.factor} removed (the factor keeps its value)` : `${ts.length} animations removed`;
     }
     /** Checks the settings against the current curve; returns the curve and the config. */
     check(factor2, from, to, seconds, mode) {
@@ -3867,68 +3974,31 @@ ${this.out.join("\n")}
     update(factor2, from, to, seconds, mode) {
       const { c: c2, cfg } = this.check(factor2, from, to, seconds, mode);
       const id = this.ws.active.id;
-      const e = this.entries.get(id);
-      if (!e || e.curveId !== c2.id) throw new CommandError("nothing is animated yet");
-      if (e.anim.config.factor !== cfg.factor) {
-        const next = new Animator(cfg);
-        next.update(cfg);
-        next.seek(e.anim.progress);
-        if (e.anim.playing) next.play();
-        this.entries.set(id, { anim: next, curveId: c2.id });
-      } else e.anim.update(cfg);
-      const cur = this.entries.get(id);
-      this.apply(id, cur);
-      if (cur.anim.playing) this.ensureTicker();
+      const item = this.itemFor(c2, cfg.factor);
+      if (!item) throw new CommandError("nothing is animated yet");
+      item.anim.update(cfg);
+      this.apply(id, item);
+      if (item.anim.playing) this.ensureTicker();
       this.emit();
       return `${c2.name}: ${cfg.factor} from ${from} to ${to} in ${seconds} s (${mode})`;
     }
     start(factor2, from, to, seconds, mode) {
       const { c: c2, cfg } = this.check(factor2, from, to, seconds, mode);
-      const f = cfg.factor;
       const id = this.ws.active.id;
-      const old = this.entries.get(id);
-      const anim = old && old.curveId === c2.id ? old.anim : new Animator(cfg);
-      anim.configure(cfg);
-      anim.play();
-      this.entries.set(id, { anim, curveId: c2.id });
-      this.apply(id, { anim, curveId: c2.id });
+      const item = this.setOf(id).start(c2.id, cfg);
+      this.apply(id, item);
       this.ensureTicker();
       this.emit();
-      return `${c2.name}: ${f} runs from ${from} to ${to} in ${seconds} s (${mode})`;
-    }
-    play() {
-      const { e, c: c2 } = this.need();
-      e.anim.play();
-      this.ensureTicker();
-      this.emit();
-      return `${c2.name}: ${e.anim.config.factor} plays`;
-    }
-    pause() {
-      const { e, c: c2 } = this.need();
-      e.anim.pause();
-      this.emit();
-      return `${c2.name}: paused at ${e.anim.value.toFixed(3)}`;
-    }
-    stop() {
-      const { e, c: c2 } = this.need();
-      e.anim.stop();
-      this.apply(this.ws.active.id, e);
-      this.emit();
-      return `${c2.name}: back at ${e.anim.value}`;
-    }
-    step(n) {
-      const { e, c: c2 } = this.need();
-      e.anim.step(n);
-      this.apply(this.ws.active.id, e);
-      this.emit();
-      return `${c2.name}: ${e.anim.config.factor} = ${e.anim.value.toFixed(3)}`;
+      const n = this.items().length;
+      return `${c2.name}: ${cfg.factor} runs from ${from} to ${to} in ${seconds} s (${mode})${n > 1 ? `; ${n} animations in this window` : ""}`;
     }
     status() {
-      const e = this.entry();
-      const c2 = e && this.curveOf(this.ws.active.id, e);
-      if (!e || !c2) return "nothing is animated in this window";
-      const k = e.anim.config;
-      return `${c2.name}: ${k.factor} from ${k.from} to ${k.to} in ${k.seconds} s (${k.mode}), now ${e.anim.value.toFixed(3)}, ${e.anim.playing ? "playing" : e.anim.finished ? "finished" : "paused"}`;
+      const all = this.items();
+      if (!all.length) return "nothing is animated in this window";
+      return all.map(({ item, curve }) => {
+        const k = item.anim.config;
+        return `${curve.name}: ${k.factor} from ${k.from} to ${k.to} in ${k.seconds} s (${k.mode}), now ${item.anim.value.toFixed(3)}, ${item.anim.playing ? "playing" : item.anim.finished ? "finished" : "paused"}`;
+      }).join("\n");
     }
     ensureTicker() {
       if (this.raf) return;
@@ -3940,12 +4010,11 @@ ${this.out.join("\n")}
       const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1e3));
       this.last = now;
       let any = false;
-      for (const [windowId, e] of [...this.entries]) {
-        if (!e.anim.playing) continue;
-        if (!this.curveOf(windowId, e)) continue;
-        e.anim.tick(dt);
-        this.apply(windowId, e);
-        if (e.anim.playing) any = true;
+      for (const windowId of [...this.sets.keys()]) {
+        const set2 = this.setOf(windowId);
+        this.items(windowId);
+        for (const item of set2.tick(dt)) this.apply(windowId, item);
+        if (set2.playing) any = true;
       }
       this.emit();
       if (any) this.raf = requestAnimationFrame((t) => this.tick(t));
@@ -3959,6 +4028,7 @@ ${this.out.join("\n")}
     const seconds = num3(4, "Seconds for one pass from start to end");
     const mode = h("select", { title: "loop: again from the start; pingpong: back and forth; once: stops at the end" }, ...ANIM_MODES.map((m) => h("option", { value: m }, m)));
     const status = h("div", { class: "status" });
+    const list = h("div", { class: "anim-list", id: "anim_list" });
     const say = (text, bad = false) => {
       status.textContent = text;
       status.className = bad ? "status bad" : "status";
@@ -3970,63 +4040,131 @@ ${this.out.join("\n")}
         say(e.message, true);
       }
     };
+    const mine = () => anim.itemFor(manager2.currentCurve, factor2.value);
     const same = () => {
-      const e = anim.entry();
+      const e = mine();
       if (!e) return false;
       const k = e.anim.config;
-      return k.factor === factor2.value && k.from === Number(from.value) && k.to === Number(to.value) && k.seconds === Number(seconds.value) && k.mode === mode.value && e.curveId === manager2.currentCurve?.id;
+      return k.from === Number(from.value) && k.to === Number(to.value) && k.seconds === Number(seconds.value) && k.mode === mode.value;
     };
-    const play = h("button", { class: "primary", title: "Play, or resume after a pause" }, "Play");
-    play.addEventListener("click", () => attempt(() => same() ? anim.control.play() : anim.control.start(factor2.value, Number(from.value), Number(to.value), Number(seconds.value), mode.value)));
-    const pause = h("button", { title: "Pause at the current value" }, "Pause");
-    pause.addEventListener("click", () => attempt(() => anim.control.pause()));
-    const stop = h("button", { title: "Stop and go back to the start value" }, "Stop");
-    stop.addEventListener("click", () => attempt(() => anim.control.stop()));
+    const start = () => anim.control.start(factor2.value, Number(from.value), Number(to.value), Number(seconds.value), mode.value);
+    const play = h("button", { class: "primary", title: "Play this factor (it is added next to the others), or resume it after a pause" }, "Play");
+    play.addEventListener("click", () => attempt(() => mine() && same() ? anim.control.play(factor2.value) : start()));
+    const pause = h("button", { title: "Pause this factor" }, "Pause");
+    pause.addEventListener("click", () => attempt(() => anim.control.pause(factor2.value)));
+    const stop = h("button", { title: "Stop this factor and go back to its start value" }, "Stop");
+    stop.addEventListener("click", () => attempt(() => anim.control.stop(factor2.value)));
     const back = h("button", { title: "One step back (a twentieth of a pass)" }, "\u25C0 Step");
-    back.addEventListener("click", () => attempt(() => anim.control.step(-1)));
+    back.addEventListener("click", () => attempt(() => anim.control.step(-1, factor2.value)));
     const fwd = h("button", { title: "One step forward (a twentieth of a pass)" }, "Step \u25B6");
-    fwd.addEventListener("click", () => attempt(() => anim.control.step(1)));
+    fwd.addEventListener("click", () => attempt(() => anim.control.step(1, factor2.value)));
+    const allBtn = (label, title, fn) => {
+      const b = h("button", { title }, label);
+      b.addEventListener("click", () => attempt(fn));
+      return b;
+    };
+    const allRow = h(
+      "div",
+      { class: "buttons", id: "anim_all" },
+      allBtn("Play all", "Play or resume every animation of this window", () => anim.control.play()),
+      allBtn("Pause all", "Pause every animation of this window", () => anim.control.pause()),
+      allBtn("Stop all", "Stop every animation of this window", () => anim.control.stop()),
+      allBtn("Remove all", "End every animation of this window; the factors keep their values", () => anim.control.remove())
+    );
+    let listSig = "";
+    function renderList() {
+      const rows = anim.items();
+      const sig = rows.map((r) => `${r.curve.id}:${r.curve.name}:${r.item.anim.config.factor}:${r.item.anim.playing}:${JSON.stringify(r.item.anim.config)}`).join("|") + `|${manager2.currentCurve?.id}|${factor2.value}`;
+      const values = rows.map((r) => r.item.anim.value.toFixed(3));
+      for (const [i, el] of [...list.querySelectorAll(".anim-val")].entries()) if (sig === listSig && values[i] !== void 0) el.textContent = values[i];
+      if (sig === listSig) return;
+      listSig = sig;
+      clear(list);
+      allRow.style.display = rows.length > 1 ? "" : "none";
+      if (!rows.length) {
+        list.appendChild(h("div", { class: "status" }, "Nothing is animated in this window."));
+        return;
+      }
+      rows.forEach(({ item, curve }, i) => {
+        const k = item.anim.config;
+        const sel = curve === manager2.currentCurve && k.factor === factor2.value;
+        const btn = (label, title, fn) => {
+          const b = h("button", { class: "mini", title }, label);
+          b.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            manager2.setCurrentCurve(curve);
+            factor2.value = k.factor;
+            attempt(fn);
+            renderList();
+          });
+          return b;
+        };
+        const row = h(
+          "div",
+          { class: "anim-row" + (sel ? " sel" : ""), title: `${curve.name}: ${k.factor} from ${k.from} to ${k.to} in ${k.seconds} s (${k.mode}) \u2013 click to edit`, "data-curve": curve.name, "data-factor": k.factor },
+          h("span", { class: "anim-name" }, `${curve.name} \xB7 ${k.factor}`),
+          h("span", { class: "anim-val" }, values[i]),
+          h("span", { class: "anim-state" }, item.anim.playing ? "\u25B6" : item.anim.finished ? "\u25A0" : "\u275A\u275A"),
+          btn(item.anim.playing ? "Pause" : "Play", item.anim.playing ? "Pause this animation" : "Play this animation", () => item.anim.playing ? anim.control.pause(k.factor) : anim.control.play(k.factor)),
+          btn("Stop", "Stop and go back to the start value", () => anim.control.stop(k.factor)),
+          btn("\u2715", "End this animation (the factor keeps its value)", () => anim.control.remove(k.factor))
+        );
+        row.addEventListener("click", () => {
+          manager2.setCurrentCurve(curve);
+          factor2.value = k.factor;
+          refresh();
+        });
+        list.appendChild(row);
+      });
+    }
     function refresh() {
       const c2 = manager2.currentCurve;
-      const e = anim.entry();
+      const keep = factor2.value;
       clear(factor2);
       if (!c2) {
         factor2.appendChild(h("option", { value: "" }, "(no curve)"));
         play.disabled = true;
         say("Add a curve first.");
+        renderList();
         return;
       }
       play.disabled = false;
       for (const p of factorsOf(c2.definition)) factor2.appendChild(h("option", { value: p.name }, p.name));
-      if (e && e.curveId === c2.id) {
+      if (keep && factorsOf(c2.definition).some((p) => p.name === keep)) factor2.value = keep;
+      fillForm();
+      renderList();
+    }
+    function fillForm() {
+      const c2 = manager2.currentCurve;
+      if (!c2) return;
+      const e = mine();
+      if (e) {
         const k = e.anim.config;
-        factor2.value = k.factor;
         from.value = String(k.from);
         to.value = String(k.to);
         seconds.value = String(k.seconds);
         mode.value = k.mode;
-        say(anim.control.status());
-      } else {
-        const p = factorsOf(c2.definition)[0];
-        if (p && !factor2.value) factor2.value = p.name;
-        const pd = factorsOf(c2.definition).find((x) => x.name === factor2.value);
-        const d = app2.anim;
-        const fits = !pd || (pd.min === void 0 || d.from >= pd.min && d.to >= pd.min) && (pd.max === void 0 || d.from <= pd.max && d.to <= pd.max);
-        if (fits) {
-          from.value = String(d.from);
-          to.value = String(d.to);
-        } else if (pd) {
-          from.value = String(Math.max(pd.min ?? -5, -5));
-          to.value = String(Math.min(pd.max ?? 5, 5));
-        }
-        seconds.value = String(d.seconds);
-        mode.value = d.mode;
-        say(`Animates a factor of ${c2.name}.`);
+        say(anim.control.status().split("\n").find((l) => l.startsWith(`${c2.name}: ${k.factor} `)) ?? "");
+        return;
       }
+      const p = factorsOf(c2.definition)[0];
+      if (p && !factor2.value) factor2.value = p.name;
+      const pd = factorsOf(c2.definition).find((x) => x.name === factor2.value);
+      const d = app2.anim;
+      const fits = !pd || (pd.min === void 0 || d.from >= pd.min && d.to >= pd.min) && (pd.max === void 0 || d.from <= pd.max && d.to <= pd.max);
+      if (fits) {
+        from.value = String(d.from);
+        to.value = String(d.to);
+      } else if (pd) {
+        from.value = String(Math.max(pd.min ?? -5, -5));
+        to.value = String(Math.min(pd.max ?? 5, 5));
+      }
+      seconds.value = String(d.seconds);
+      mode.value = d.mode;
+      say(`Animates a factor of ${c2.name}. Play adds it next to the others.`);
     }
     const live = () => {
-      const e = anim.entry();
-      if (!e || e.curveId !== manager2.currentCurve?.id) return;
+      if (!mine()) return;
       attempt(() => anim.update(factor2.value, Number(from.value), Number(to.value), Number(seconds.value), mode.value));
     };
     const remember = () => {
@@ -4047,12 +4185,15 @@ ${this.out.join("\n")}
     factor2.addEventListener("change", () => {
       const c2 = manager2.currentCurve;
       const pd = c2 && factorsOf(c2.definition).find((x) => x.name === factor2.value);
-      if (pd) {
+      if (mine()) {
+        fillForm();
+      } else if (pd) {
         from.value = String(Math.max(pd.min ?? -5, -5));
         to.value = String(Math.min(pd.max ?? 5, 5));
+        say(`Play adds ${factor2.value} of ${c2.name} next to the others.`);
+        remember();
       }
-      remember();
-      live();
+      renderList();
     });
     const field = (label, el) => h("div", { class: "field" }, h("label", {}, label), el);
     panel.body.append(
@@ -4063,11 +4204,18 @@ ${this.out.join("\n")}
       field("Mode", mode),
       h("div", { class: "buttons" }, play, pause, stop),
       h("div", { class: "buttons" }, back, fwd),
-      status
+      status,
+      h("h4", {}, "Running in this window"),
+      allRow,
+      list
     );
     manager2.addListener({ currentCurveChanged: refresh, curveRemoved: refresh });
     anim.onChange(() => {
-      if (panel.isOpen && anim.entry()) say(anim.control.status());
+      if (!panel.isOpen) return;
+      const e = mine();
+      const c2 = manager2.currentCurve;
+      if (e && c2) say(anim.control.status().split("\n").find((l) => l.startsWith(`${c2.name}: ${e.anim.config.factor} `)) ?? "");
+      renderList();
     });
     panel.onShow = refresh;
     refresh();
@@ -4837,7 +4985,7 @@ ${" ".repeat(pos)}^`)
         h("li", {}, "Add: new curve with live preview; choose Own formula\u2026 to type y = f(x), letters other than x and e become factors"),
         h("li", {}, "\u2026: name, colour, line size, factors and x areas of the current curve"),
         h("li", {}, "Props: line size of all curves, grid, scale"),
-        h("li", {}, "Animate: let a factor of the current curve run from a start to an end value (loop, ping-pong or once); Step moves a twentieth of a pass"),
+        h("li", {}, "Animate: let a factor of the current curve run from a start to an end value (loop, ping-pong or once); Step moves a twentieth of a pass. Several factors or curves can run at the same time; the panel lists them with Play, Pause, Stop and remove for each and for all (anim.start again for the next one, anim.play / pause / stop / remove with or without a factor)"),
         h("li", {}, "Analyze: mark roots and extrema of the current curve, draw its derivative, show the tangent at the mouse position; compare it with another curve (difference, intersections); hatch the area under the curve between two limits and show its value (analysis.area, also between two curves)"),
         h("li", {}, "Undo / Redo (Ctrl+Z, Ctrl+Shift+Z, Cmd on the Mac): step back and forward through factor changes; animation frames are not recorded"),
         h("li", {}, "Editor: edit the whole curve set as a form or as JSON"),

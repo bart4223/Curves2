@@ -104,3 +104,36 @@ test("update keeps progress and play state, so changes apply at once", () => {
   a.update({ factor: "a", from: 0, to: 20, seconds: 2, mode: "once" });
   assert.ok(a.progress <= 1);
 });
+
+test("AnimatorSet: several animations, one per curve and factor", async () => {
+  const { AnimatorSet } = await import("../src/core/index.ts");
+  const set = new AnimatorSet();
+  const a = set.start("c1", { factor: "a", from: 0, to: 10, seconds: 10, mode: "loop" });
+  const b = set.start("c1", { factor: "b", from: 0, to: 1, seconds: 1, mode: "once" });
+  const c = set.start("c2", { factor: "a", from: 5, to: 6, seconds: 2, mode: "pingpong" });
+  assert.equal(set.size, 3);
+  assert.equal(set.forCurve("c1").length, 2);
+  const moved = set.tick(0.5);
+  assert.equal(moved.length, 3);
+  assert.equal(a.anim.value, 0.5);
+  assert.equal(b.anim.value, 0.5);
+  assert.equal(c.anim.value, 5.25);
+  set.tick(0.5);
+  assert.equal(b.anim.playing, false); // once: finished, the others go on
+  assert.equal(a.anim.playing, true);
+  assert.equal(set.tick(0.1).length, 2);
+  // the same curve and factor again restarts that one
+  const again = set.start("c1", { factor: "A", from: 1, to: 2, seconds: 1, mode: "loop" });
+  assert.equal(again, a);
+  assert.equal(set.size, 3);
+  assert.equal(a.anim.value, 1);
+  assert.equal(set.find("c1", "B"), b);
+  assert.equal(set.remove("c1", "b"), true);
+  assert.equal(set.remove("c1", "b"), false);
+  set.removeCurve("c1");
+  assert.equal(set.size, 1);
+  assert.equal(set.playing, true);
+  set.clear();
+  assert.equal(set.playing, false);
+  assert.throws(() => set.start("c1", { factor: "a", from: 1, to: 1, seconds: 1, mode: "loop" }), /must differ/);
+});

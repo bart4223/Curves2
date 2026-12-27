@@ -29,10 +29,13 @@ export class CommandError extends Error {}
 /** What the animation commands need from the app. Each call works on the active window's current curve. */
 export interface AnimControl {
   start(factor: string, from: number, to: number, seconds: number, mode: AnimMode): string;
-  play(): string;
-  pause(): string;
-  stop(): string;
-  step(n: number): string;
+  /** Without a factor: all animations of the active window; with one: that factor of the current curve. */
+  play(factor?: string): string;
+  pause(factor?: string): string;
+  stop(factor?: string): string;
+  step(n: number, factor?: string): string;
+  /** Ends the animation(s) for good; the factors keep their values. */
+  remove(factor?: string): string;
   status(): string;
 }
 
@@ -232,6 +235,7 @@ const P = {
   theme: { name: "mode", kind: "theme", optional: true, description: "dark (on), light (off), auto (follow the system) or toggle (default)" } as CmdParam,
   scheme: { name: "colours", kind: "scheme", optional: true, description: "screen (as shown, default), light or dark" } as CmdParam,
   animmode: { name: "mode", kind: "animmode", optional: true, description: "loop (default), pingpong or once" } as CmdParam,
+  animfactor: { name: "factor", kind: "factor", optional: true, description: "a factor of the current curve; without it all animations of the window" } as CmdParam,
   onoff: { name: "state", kind: "onoff", optional: true, description: "on, off or toggle (default)" } as CmdParam,
 };
 
@@ -746,22 +750,23 @@ export const commands: Command[] = [
       { name: "seconds", kind: "number", optional: true, description: "seconds for one pass, default 4" },
       P.animmode,
     ],
-    description: "Animate a factor of the current curve and start playing.",
+    description: "Animate a factor of the current curve and start playing. Call it again for other factors or curves; they run side by side.",
     run: (env, a) => {
       const mode = (a[4] ?? "loop").toLowerCase() as AnimMode;
       return env.anim.start(a[0], num(a[1], "from"), num(a[2], "to"), a[3] === undefined ? 4 : num(a[3], "seconds"), mode);
     },
   },
-  { name: "anim.play", params: [], description: "Play or resume the animation of the active window.", run: (env) => env.anim.play() },
-  { name: "anim.pause", params: [], description: "Pause the animation of the active window.", run: (env) => env.anim.pause() },
-  { name: "anim.stop", params: [], description: "Stop the animation and go back to the start value.", run: (env) => env.anim.stop() },
+  { name: "anim.play", params: [P.animfactor], description: "Play or resume the animations of the active window, or only one factor of the current curve.", run: (env, a) => env.anim.play(a[0]) },
+  { name: "anim.pause", params: [P.animfactor], description: "Pause the animations of the active window, or only one factor of the current curve.", run: (env, a) => env.anim.pause(a[0]) },
+  { name: "anim.stop", params: [P.animfactor], description: "Stop the animations and go back to the start values (all of the window, or one factor of the current curve).", run: (env, a) => env.anim.stop(a[0]) },
+  { name: "anim.remove", params: [P.animfactor], description: "End the animations for good (all of the window, or one factor of the current curve); the factors keep their values.", run: (env, a) => env.anim.remove(a[0]) },
   {
     name: "anim.step",
-    params: [{ name: "steps", kind: "number", optional: true, description: "number of steps (a twentieth of a pass each), negative goes back, default 1" }],
-    description: "Pause and move the animation by steps.",
-    run: (env, a) => env.anim.step(a[0] === undefined ? 1 : num(a[0], "steps")),
+    params: [{ name: "steps", kind: "number", optional: true, description: "number of steps (a twentieth of a pass each), negative goes back, default 1" }, P.animfactor],
+    description: "Pause and move the animations by steps (all of the window, or one factor of the current curve).",
+    run: (env, a) => env.anim.step(a[0] === undefined ? 1 : num(a[0], "steps"), a[1]),
   },
-  { name: "anim.status", params: [], description: "Show what is animated in the active window.", run: (env) => env.anim.status() },
+  { name: "anim.status", params: [], description: "List everything that is animated in the active window.", run: (env) => env.anim.status() },
   {
     name: "app.dark",
     params: [P.theme],

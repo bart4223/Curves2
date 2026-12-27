@@ -163,13 +163,13 @@ Each part is delivered and tested on its own and starts only on Bart4223's go. O
 - [x] Between two curves (current and compare curve): checkbox "Area between curves", console `analysis.between on|off`
 - [x] Browser check (light and dark), help, README
 
-### 8d – Several animations at once  (open)
+### 8d – Several animations at once  (done, tested)
 
-- [ ] Core: `Animator` set per window (list of factor animations), each with own range, time and mode, tests
-- [ ] Animation panel: list of running animations with add / remove, Play / Pause / Stop for all or one; old single mode stays the default view
-- [ ] Console: `anim.start` can be called repeatedly for different factors or curves, `anim.status` lists all, `anim.stop [factor]`
-- [ ] History: frames still not recorded; saved animation defaults stay compatible with old settings
-- [ ] Browser check (two factors of one curve, factors of two curves), help, README
+- [x] Core: `AnimatorSet` per window (any number of factor animations, one per curve and factor, each with own range, time and mode), tests
+- [x] Animation panel: list "Running in this window" with Play/Pause, Stop and remove per row, Play all / Pause all / Stop all / Remove all; the form still edits one factor (clicking a row loads it), changes apply live
+- [x] Console: `anim.start` can be called repeatedly (other factors or curves run side by side, same curve and factor restarts), `anim.status` lists all, `anim.play|pause|stop|remove [factor]`, `anim.step [steps] [factor]` (without factor: all of the window)
+- [x] History: frames still not recorded; saved animation defaults unchanged, so old settings stay compatible
+- [x] Browser check (two factors of one curve, factors of two curves, own window), help, README
 
 ### 8e – Polar and parametric curves  (open, largest part, itself in steps)
 

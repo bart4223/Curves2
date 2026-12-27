@@ -27,7 +27,7 @@ Author: Bart4223
 - Floating point drawing (the original cut every point to whole pixels), HiDPI, light and dark mode
 - Curve sets saved and loaded as JSON (the original had an empty `CurveComposition` and a "ToDo load")
 - Console with suggestions, Modern look, restore on start, JSON editor with live check
-- Animation of parameters (play, pause, step, speed, loop, ping-pong)
+- Animation of parameters (play, pause, step, speed, loop, ping-pong), several at once per window
 - Analysis: roots, extrema, derivative and tangent at the mouse
 
 ## Stack
@@ -62,6 +62,7 @@ tools/check_phase6d.py browser check (undo/redo, compare)
 tools/check_phase8a.py browser check (PNG and SVG export)
 tools/check_phase8b.py browser check (settings file export and import)
 tools/check_phase8c.py browser check (area under a curve)
+tools/check_phase8d.py browser check (several animations at once)
 tools/make_gifs.py     makes the wiki GIFs
 ```
 
@@ -105,5 +106,6 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-24 | Wiki: `wiki/wiki.md` and one GIF per phase, `tools/make_gifs.py` (Phase 7) |
 | 2026-12-24 | Export of the active window as PNG (scale 1-4) or SVG, colours as shown, light or dark, `file.png`, `file.svg`, buttons, 145 tests (Phase 8a) |
 | 2026-12-25 | Settings file: `settings.save`, `settings.open`, dialog for the parts to take over, buttons in Props, 152 tests (Phase 8b) |
+| 2026-12-26 | Several animations at once per window (list in the panel, `anim.play/pause/stop/remove [factor]`), 161 tests (Phase 8d) |
 
 Note: the browser page and the Mac app keep separate storage. Use `settings.save` in one and `settings.open` in the other to carry app settings, panel positions and windows over.
