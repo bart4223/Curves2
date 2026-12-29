@@ -29,7 +29,7 @@ export interface ParametricSpec {
 
 const UNBOUNDED: Area[] = [{ min: -Infinity, max: Infinity }];
 
-function factor(name: string, def: number, description = ""): ParamDef {
+export function factor(name: string, def: number, description = ""): ParamDef {
   return { name, kind: "factor", description, min: -10, max: 10, default: def };
 }
 
@@ -158,8 +158,94 @@ export function parametricDefinition(i: ParametricInput): CurveDefinition {
   };
 }
 
+export interface PolarInput {
+  id: string;
+  name: string;
+  description: string;
+  /** Formula template for r, e.g. "r={a}(1+cos θ)". */
+  formula: string;
+  factors: ParamDef[];
+  /** Range of θ (the parameter t), default 0 to 2π. */
+  range?: Area;
+  /** The radius r(θ); values holds t (= θ) and the factors. */
+  r(v: ParamValues): number;
+}
+
+/** A polar curve r(θ), converted to the same form as every parametric curve: (r cos θ, r sin θ). */
+export function polarDefinition(i: PolarInput): CurveDefinition {
+  return parametricDefinition({
+    id: i.id,
+    name: i.name,
+    description: i.description,
+    formula: i.formula,
+    factors: i.factors,
+    range: i.range,
+    point: (v) => {
+      const r = i.r(v);
+      return { x: r * Math.cos(v.t), y: r * Math.sin(v.t) };
+    },
+  });
+}
+
+const PI = Math.PI;
+
+export const circle = parametricDefinition({
+  id: "circle",
+  name: "Circle",
+  description: "Circle like x=c+r cos t, y=d+r sin t with the radius r and the center (c, d)",
+  formula: "x={c}+{r}cos(t); y={d}+{r}sin(t)",
+  factors: [factor("r", 4, "radius"), factor("c", 0, "center x"), factor("d", 0, "center y")],
+  point: (v) => ({ x: v.c + v.r * Math.cos(v.t), y: v.d + v.r * Math.sin(v.t) }),
+});
+
+export const ellipse = parametricDefinition({
+  id: "ellipse",
+  name: "Ellipse",
+  description: "Ellipse like x=c+a cos t, y=d+b sin t with the half axes a and b and the center (c, d)",
+  formula: "x={c}+{a}cos(t); y={d}+{b}sin(t)",
+  factors: [factor("a", 6, "half axis in x"), factor("b", 3, "half axis in y"), factor("c", 0, "center x"), factor("d", 0, "center y")],
+  point: (v) => ({ x: v.c + v.a * Math.cos(v.t), y: v.d + v.b * Math.sin(v.t) }),
+});
+
+export const lissajous = parametricDefinition({
+  id: "lissajous",
+  name: "Lissajous Figure",
+  description: "Lissajous figure x=A sin(a t+p), y=B sin(b t): the amplitudes A and B, the frequencies a and b, the phase p; closed for whole frequencies",
+  formula: "x={A}sin({a}t+{p}); y={B}sin({b}t)",
+  factors: [factor("A", 5, "amplitude in x"), factor("B", 5, "amplitude in y"), factor("a", 3, "frequency in x"), factor("b", 2, "frequency in y"), factor("p", PI / 2, "phase of x")],
+  point: (v) => ({ x: v.A * Math.sin(v.a * v.t + v.p), y: v.B * Math.sin(v.b * v.t) }),
+});
+
+export const spiral = polarDefinition({
+  id: "spiral",
+  name: "Archimedean Spiral",
+  description: "Archimedean spiral r=a+b θ: starts at radius a and grows by b per radian (three turns at first)",
+  formula: "r={a}+{b}θ",
+  factors: [factor("a", 0, "start radius"), factor("b", 0.5, "growth per radian")],
+  range: { min: 0, max: 6 * PI },
+  r: (v) => v.a + v.b * v.t,
+});
+
+export const cardioid = polarDefinition({
+  id: "cardioid",
+  name: "Cardioid",
+  description: "Cardioid (heart curve) r=a(1+cos θ) with the size a",
+  formula: "r={a}(1+cos θ)",
+  factors: [factor("a", 3, "size")],
+  r: (v) => v.a * (1 + Math.cos(v.t)),
+});
+
+export const rose = polarDefinition({
+  id: "rose",
+  name: "Rose",
+  description: "Rose r=a cos(k θ): k petals for odd k, 2k petals for even k",
+  formula: "r={a}cos({k}θ)",
+  factors: [factor("a", 5, "size"), factor("k", 3, "petal number")],
+  r: (v) => v.a * Math.cos(v.k * v.t),
+});
+
 /** Registry of the built-in definitions. Own formulas are not listed, they are made from their text. */
-export const definitions: CurveDefinition[] = [poly1, poly2, poly3, sine, cosine, exponential, logarithm, inverse, absolute];
+export const definitions: CurveDefinition[] = [poly1, poly2, poly3, sine, cosine, exponential, logarithm, inverse, absolute, circle, ellipse, lissajous, spiral, cardioid, rose];
 
 /** A built-in family by id, or an own formula ("formula:a*sin(x)"). Undefined when unknown or the formula is wrong. */
 export function getDefinition(id: string): CurveDefinition | undefined {

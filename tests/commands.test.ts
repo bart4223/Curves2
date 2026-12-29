@@ -223,7 +223,7 @@ test("completion: command names, parameters, quoting, Tab and grey suggestion", 
   assert.equal(applyTab("curve.ad", c), "curve.add ");
 
   c = complete(env, "curve.add ");
-  assert.deepEqual(c.candidates, ["poly1", "poly2", "poly3", "sin", "cos", "exp", "ln", "inv", "abs"]);
+  assert.deepEqual(c.candidates, ["poly1", "poly2", "poly3", "sin", "cos", "exp", "ln", "inv", "abs", "circle", "ellipse", "lissajous", "spiral", "cardioid", "rose"]);
   c = complete(env, "curve.add poly");
   assert.equal(applyTab("curve.add poly", c), null, "nothing more in common");
 

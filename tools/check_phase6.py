@@ -28,7 +28,7 @@ async def run(scheme):
         await pg.click("[data-panel=control] button.primary")
         fam = "[data-panel=add] select"
         opts = await pg.eval_on_selector_all(fam + " option", "o => o.map(x => x.textContent)")
-        ok(len(opts) == 10 and opts[-1].startswith("Own formula"), S + f"family list has the new families and Own formula {opts}")
+        ok(len(opts) == 16 and opts[-1].startswith("Own formula"), S + f"family list has the new families and Own formula {opts}")
         await pg.select_option(fam, "formula")
         expr = "[data-panel=add] input.expr"
         ok(await pg.is_visible(expr), S + "formula field appears")

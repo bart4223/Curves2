@@ -20,7 +20,7 @@ Author: Bart4223
 
 ## What the new version does (target)
 
-- The same three families plus more (sine, cosine, exponential, logarithm, 1/x, ...)
+- The same three families plus more (sine, cosine, exponential, logarithm, 1/x, ...), and parametric and polar families (circle, ellipse, Lissajous, spiral, cardioid, rose)
   and curves from your own formula
 - Several independent graph windows, each with its own curve set, view and files
 - Real math coordinates with zoom and pan instead of pixel units
@@ -63,6 +63,7 @@ tools/check_phase8a.py browser check (PNG and SVG export)
 tools/check_phase8b.py browser check (settings file export and import)
 tools/check_phase8c.py browser check (area under a curve)
 tools/check_phase8d.py browser check (several animations at once)
+tools/check_phase8e2.py browser check (parametric and polar families)
 tools/make_gifs.py     makes the wiki GIFs
 ```
 
@@ -108,5 +109,6 @@ npm run browser # Chromium check of dist/Curves.html (Playwright, Python)
 | 2026-12-25 | Settings file: `settings.save`, `settings.open`, dialog for the parts to take over, buttons in Props, 152 tests (Phase 8b) |
 | 2026-12-26 | Several animations at once per window (list in the panel, `anim.play/pause/stop/remove [factor]`), 161 tests (Phase 8d) |
 | 2026-12-27 | Core for parametric and polar curves: parameter t, points (x(t), y(t)), adaptive sampling, 170 tests (Phase 8e1, nothing visible yet) |
+| 2026-12-27 | Families circle, ellipse, Lissajous, spiral, cardioid, rose (parametric and polar), `t range` in the curve panel, 171 tests (Phase 8e2) |
 
 Note: the browser page and the Mac app keep separate storage. Use `settings.save` in one and `settings.open` in the other to carry app settings, panel positions and windows over.

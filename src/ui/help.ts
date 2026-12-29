@@ -16,7 +16,7 @@ export function setupHelpPanel(panel: Panel): void {
     ),
     h("h4", {}, "Panels"),
     h("ul", {},
-      h("li", {}, "Add: new curve with live preview; choose Own formula… to type y = f(x), letters other than x and e become factors"),
+      h("li", {}, "Add: new curve with live preview; choose Own formula… to type y = f(x), letters other than x and e become factors. Circle, ellipse, Lissajous figure, spiral, cardioid and rose are drawn from a parameter t (θ for polar curves): their areas are a t range, y(x) does not exist for them"),
       h("li", {}, "…: name, colour, line size, factors and x areas of the current curve"),
       h("li", {}, "Props: line size of all curves, grid, scale"),
       h("li", {}, "Animate: let a factor of the current curve run from a start to an end value (loop, ping-pong or once); Step moves a twentieth of a pass. Several factors or curves can run at the same time; the panel lists them with Play, Pause, Stop and remove for each and for all (anim.start again for the next one, anim.play / pause / stop / remove with or without a factor)"),

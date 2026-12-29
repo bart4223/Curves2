@@ -157,3 +157,46 @@ test("a polar curve r(θ) as (r cos θ, r sin θ): the spiral grows by arc, not 
   assert.ok(Math.abs(Math.hypot(last.x, last.y) - 0.5 * 6 * Math.PI) < 1e-6);
   for (let i = 1; i < pts.length; i++) assert.ok(px(pts[i - 1]!, pts[i]!, view) <= 4.0001);
 });
+
+test("the built-in families: circle, ellipse, Lissajous, spiral, cardioid, rose", async () => {
+  const { getDefinition, definitions, polarDefinition } = await import("../src/core/index.ts");
+  const ids = ["circle", "ellipse", "lissajous", "spiral", "cardioid", "rose"];
+  for (const id of ids) {
+    const def = getDefinition(id)!;
+    assert.ok(def, id);
+    assert.ok(definitions.includes(def));
+    assert.ok(def.parametric, id);
+    assert.equal(def.params[0]!.kind, "t");
+    assert.ok(factorsOf(def).length >= 1);
+    // every family draws something on the default view and gives a finite point everywhere in its range
+    const c = new Curve("c", id, def);
+    const segs = sampleCurve(c, new View(800, 800, 40));
+    assert.ok(segs.length >= 1 && segs.reduce((n, s) => n + s.length, 0) > 50, `${id} has points`);
+    const a = c.areas[0]!;
+    for (let i = 0; i <= 20; i++) {
+      const p = c.pointAt(a.min + ((a.max - a.min) * i) / 20);
+      assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y), `${id} finite`);
+    }
+  }
+  const at = (id: string, t: number, set: Record<string, number> = {}) => {
+    const c = new Curve("c", id, getDefinition(id)!);
+    for (const [k, v] of Object.entries(set)) c.setParam(k, v);
+    return c.pointAt(t);
+  };
+  const near = (p: { x: number; y: number }, x: number, y: number) => assert.ok(Math.hypot(p.x - x, p.y - y) < 1e-9, `${p.x},${p.y} != ${x},${y}`);
+  near(at("circle", 0), 4, 0);
+  near(at("circle", Math.PI / 2, { r: 2, c: 1, d: -1 }), 1, 1);
+  near(at("ellipse", Math.PI / 2), 0, 3);
+  near(at("ellipse", Math.PI), -6, 0);
+  near(at("lissajous", 0, { p: 0 }), 0, 0);
+  near(at("spiral", 2 * Math.PI), 0.5 * 2 * Math.PI, 0); // r = 0.5 θ at θ = 2π, on the x axis
+  near(at("cardioid", 0), 6, 0); // r = a(1+cos 0) = 2a
+  near(at("cardioid", Math.PI), 0, 0);
+  near(at("rose", 0), 5, 0);
+  // polar helper: r = 2 gives a circle of radius 2
+  const polar = polarDefinition({ id: "p", name: "P", description: "", formula: "r=2", factors: [], r: () => 2 });
+  const pc = new Curve("c", "P", polar);
+  for (let t = 0; t < 6; t += 0.7) assert.ok(Math.abs(Math.hypot(pc.pointAt(t).x, pc.pointAt(t).y) - 2) < 1e-12);
+  assert.deepEqual(getDefinition("spiral")!.areas, [{ min: 0, max: 6 * Math.PI }]);
+  assert.equal(new Curve("c", "C", getDefinition("circle")!).formula, "x=0.00+4.00cos(t); y=0.00+4.00sin(t)");
+});

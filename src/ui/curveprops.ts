@@ -130,7 +130,7 @@ export function setupCurvePanel(panel: Panel, manager: CurveManager): void {
       h("div", { class: "field" }, h("label", {}, "Other"), hexInput),
       h("div", { class: "field" }, h("label", {}, "Line size"), sizeSelect),
       fbox,
-      h("div", { class: "field" }, h("label", {}, "x areas"), areasInput),
+      h("div", { class: "field" }, h("label", { title: curve.parametric ? "Range of the parameter t (θ for polar curves): min..max, several separated by \";\"" : FIELD_HINTS.areas }, curve.parametric ? "t range" : "x areas"), areasInput),
       areasNote,
     );
     patch(curve);

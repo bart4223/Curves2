@@ -173,8 +173,8 @@ Each part is delivered and tested on its own and starts only on Bart4223's go. O
 
 ### 8e – Polar and parametric curves  (in progress, itself in steps)
 
-- [x] 8e1 Core (done, waiting for test): parameter `t` (kind "t", default range 0 to 2π, the definition areas of such a curve are ranges of t), `parametricDefinition` for pairs (x(t), y(t)), `Curve.pointAt(t)`, sampling that splits every piece longer than 4 px or bending more than a third of a pixel from its chord (cusps stay sharp, far-off parts are not refined, poles are not bridged), tests; nothing new to see in the app yet
-- [ ] 8e2 Families: circle, ellipse, Lissajous, spiral, cardioid; polar `r(θ)` converted to the same form; definition areas for `t`
+- [x] 8e1 Core (done, tested): parameter `t` (kind "t", default range 0 to 2π, the definition areas of such a curve are ranges of t), `parametricDefinition` for pairs (x(t), y(t)), `Curve.pointAt(t)`, sampling that splits every piece longer than 4 px or bending more than a third of a pixel from its chord (cusps stay sharp, far-off parts are not refined, poles are not bridged), tests; nothing new to see in the app yet
+- [x] 8e2 Families (done, waiting for test): circle, ellipse, Lissajous, spiral, cardioid and rose; `polarDefinition` converts r(θ) to the same form; the definition areas are ranges of t (panel label "t range", short numbers); Add panel, `curve.add circle`, files and the editor list them; analysis of these curves is cleaned up in 8e5 (until then it finds nothing and does not break)
 - [ ] 8e3 Own formulas: `x=...; y=...` and `r=...` in the safe parser (extra letters become factors as before), editable afterwards, files and console (`curve.add "param:cos(t);sin(t)"`)
 - [ ] 8e4 Panels: Add and Curve panels show t range and both formulas, sliders for factors, JSON editor and file format (version bump, old files still open)
 - [ ] 8e5 What does not apply to them: analysis (roots, extrema, derivative as dy/dx) either supported or switched off with a clear message; animation of factors works

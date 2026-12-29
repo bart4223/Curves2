@@ -71,7 +71,8 @@ export function dataToAreas(areas: AreaData[]): Area[] {
 
 /** "-5..-1; 1..5"; an empty bound is unbounded, ".." is the whole axis. */
 export function areasToText(areas: AreaData[]): string {
-  return areas.map((a) => `${a.min ?? ""}..${a.max ?? ""}`).join("; ");
+  const n = (v: number | null) => (v === null ? "" : String(Number(v.toPrecision(10))));
+  return areas.map((a) => `${n(a.min)}..${n(a.max)}`).join("; ");
 }
 
 export function parseAreasText(text: string): { areas: AreaData[] } | { error: string } {
